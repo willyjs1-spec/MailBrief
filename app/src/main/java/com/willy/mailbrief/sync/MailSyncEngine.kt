@@ -7,6 +7,8 @@ import com.willy.mailbrief.auth.NotConfiguredException
 import com.willy.mailbrief.auth.NotSignedInException
 import com.willy.mailbrief.data.*
 import com.willy.mailbrief.graph.GraphClient
+import com.willy.mailbrief.mail.MailProtocolClient
+import com.willy.mailbrief.mail.WebmailReader
 import com.willy.mailbrief.notify.Notifier
 import com.willy.mailbrief.outlookapp.OutlookApp
 import com.willy.mailbrief.priority.OrgDirectory
@@ -29,6 +31,7 @@ class MailSyncEngine(
     private val store: SnapshotStore,
     private val notifier: Notifier,
     private val approvals: ApprovalTracker,
+    private val mail: MailProtocolClient,
 ) {
     suspend fun run(notify: Boolean = true): Digest {
         val settings = settingsStore.current()
@@ -39,6 +42,9 @@ class MailSyncEngine(
             when (settings.mailSource) {
                 MailSource.GRAPH -> fromGraph(settings, now)
                 MailSource.OUTLOOK_APP -> fromOutlookApp(settings, now)
+                MailSource.IMAP -> fromProtocol(settings, now, pop = false)
+                MailSource.POP3 -> fromProtocol(settings, now, pop = true)
+                MailSource.WEBMAIL -> fromWebmail(settings, now)
             }
         } catch (e: NotSignedInException) {
             return previous.copy(signedIn = false, error = e.message).also { store.saveDigest(it) }
@@ -46,7 +52,8 @@ class MailSyncEngine(
             return previous.copy(signedIn = false, error = e.message).also { store.saveDigest(it) }
         } catch (e: Exception) {
             // Keep the last good digest on the widget; show a short error line.
-            store.saveDigest(previous.copy(error = "Gagal sinkron: ${e.message?.take(60)}"))
+            val host = runCatching { settingsStore.server() }.getOrNull()?.let { if (settings.mailSource == MailSource.POP3) it.pop.host else it.imap.host }.orEmpty()
+            store.saveDigest(previous.copy(error = "Gagal sinkron: " + com.willy.mailbrief.mail.friendlyMailError(e, host).take(120)))
             throw e
         }
 
@@ -94,12 +101,65 @@ class MailSyncEngine(
         }
     }
 
+    private suspend fun fromProtocol(settings: Settings, now: Long, pop: Boolean): List<MailForSummary> {
+        val cfg = settingsStore.server()
+        val since = now - settings.digestWindowHours * 3600_000L
+        val fetched = if (pop) mail.fetchPop(cfg, since) else mail.fetchImap(cfg, since)
+        val localRead = store.localRead()
+        return fetched.map { f ->
+            val appr = ApprovalDetector.detectText(f.subject, f.body, f.fromEmail)
+            val p = PriorityEngine.scoreLite(f.fromName, f.subject, f.body, settings.vipEmails, appr.isApproval, f.fromEmail, cfg.domain)
+            MailForSummary(
+                MailItem(
+                    id = f.id, conversationId = f.id, subject = f.subject, fromName = f.fromName, fromEmail = f.fromEmail,
+                    receivedAt = f.receivedAt, webLink = cfg.webmailUrl, isRead = f.read || f.id in localRead,
+                    relation = p.relation, priority = p.priority, score = p.score, reasons = p.reasons,
+                    isApproval = appr.isApproval, approvalDue = appr.due,
+                ),
+                body = f.body,
+            )
+        }
+    }
+
+    private suspend fun fromWebmail(settings: Settings, now: Long): List<MailForSummary> {
+        val cfg = settingsStore.server()
+        val r = WebmailReader.read(context, cfg.webmailUrl)
+        when (r.state) {
+            "login" -> throw NotSignedInException("Sesi webmail berakhir. Masuk lagi di menu Akun Outlook → Webmail.")
+            "ok", "empty" -> Unit
+            else -> throw java.io.IOException("Halaman webmail tidak terbaca (${r.state})")
+        }
+        store.upsertWebmail(r.items.map { row ->
+            CapturedMail(
+                id = "w:" + row.id, key = "webmail", sender = row.sender.ifBlank { row.email.ifBlank { "(pengirim)" } },
+                subject = row.subject.ifBlank { "(tanpa subjek)" }, preview = row.preview, account = row.email.ifBlank { null },
+                postedAt = WebmailReader.parseTime(row.time, now) ?: now, read = !row.unread,
+            )
+        })
+        val since = now - settings.digestWindowHours * 3600_000L
+        val localRead = store.localRead()
+        return store.captured().filter { it.id.startsWith("w:") && it.postedAt >= since }.map { c ->
+            val email = c.account.orEmpty()
+            val appr = ApprovalDetector.detectText(c.subject, c.preview, email)
+            val p = PriorityEngine.scoreLite(c.sender, c.subject, c.preview, settings.vipEmails, appr.isApproval, email, cfg.domain)
+            MailForSummary(
+                MailItem(
+                    id = c.id, conversationId = c.id, subject = c.subject, fromName = c.sender, fromEmail = email,
+                    receivedAt = c.postedAt, webLink = cfg.webmailUrl, isRead = c.read || c.id in localRead,
+                    relation = p.relation, priority = p.priority, score = p.score, reasons = p.reasons,
+                    isApproval = appr.isApproval, approvalDue = appr.due,
+                ),
+                body = c.preview,
+            )
+        }
+    }
+
     private suspend fun fromOutlookApp(settings: Settings, now: Long): List<MailForSummary> {
         if (!OutlookApp.hasNotificationAccess(context)) {
             throw NotSignedInException("Izinkan MailBrief membaca notifikasi Outlook di menu Akun Outlook")
         }
         val since = now - settings.digestWindowHours * 3600_000L
-        return store.captured().filter { it.postedAt >= since }.map { c ->
+        return store.captured().filter { it.id.startsWith("n") && it.postedAt >= since }.map { c ->
             val appr = if (c.hidden) ApprovalDetector.Result(false, null) else ApprovalDetector.detectText(c.subject, c.preview, c.sender)
             val p = PriorityEngine.scoreLite(c.sender, c.subject, c.preview, settings.vipEmails, appr.isApproval)
             MailForSummary(

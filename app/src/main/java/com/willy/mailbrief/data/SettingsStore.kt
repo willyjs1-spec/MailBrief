@@ -8,6 +8,8 @@ import androidx.security.crypto.MasterKey
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 
 private val Context.settingsDataStore by preferencesDataStore(name = "settings")
 
@@ -15,9 +17,12 @@ enum class IntervalUnit(val label: String, val minutes: Int) { MINUTES("Menit", 
 enum class SummaryEngine(val label: String) { ON_DEVICE("Di perangkat (offline)"), CLAUDE("Claude AI") }
 
 /** Where mail comes from. */
-enum class MailSource(val label: String) {
-    GRAPH("Microsoft 365"),
-    OUTLOOK_APP("Aplikasi Outlook"),
+enum class MailSource(val label: String, val detail: String) {
+    GRAPH("Microsoft 365 (Graph API)", "Fitur paling lengkap: jabatan pengirim dan isi email penuh. Butuh pendaftaran aplikasi Azure oleh tim IT."),
+    IMAP("IMAP", "Protokol email standar. Status dibaca ikut tersinkron. Direkomendasikan dibanding POP3."),
+    POP3("POP3", "Protokol email lama: hanya mengunduh email, tanpa status dibaca dari server."),
+    WEBMAIL("Webmail (Outlook di web)", "Masuk lewat halaman Outlook di web di dalam aplikasi. Tanpa pendaftaran IT. Beta."),
+    OUTLOOK_APP("Aplikasi Outlook", "Membaca notifikasi aplikasi Outlook. Hanya di versi distribusi kantor (Intune)."),
 }
 
 data class Settings(
@@ -53,6 +58,7 @@ class SettingsStore(private val context: Context) {
 
     private object K {
         val source = stringPreferencesKey("mail_source")
+        val server = stringPreferencesKey("mail_server")
         val syncEnabled = booleanPreferencesKey("sync_enabled")
         val intervalValue = intPreferencesKey("interval_value")
         val intervalUnit = stringPreferencesKey("interval_unit")
@@ -96,6 +102,19 @@ class SettingsStore(private val context: Context) {
 
     suspend fun current(): Settings = flow.first()
 
+    // ---- Server settings for IMAP / POP3 / SMTP / Webmail
+    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+
+    val serverFlow: Flow<MailServerConfig> = context.settingsDataStore.data.map { p ->
+        p[K.server]?.let { runCatching { json.decodeFromString<MailServerConfig>(it) }.getOrNull() } ?: MailServerConfig()
+    }
+
+    suspend fun server(): MailServerConfig = serverFlow.first()
+
+    suspend fun saveServer(cfg: MailServerConfig) {
+        context.settingsDataStore.edit { it[K.server] = json.encodeToString(cfg) }
+    }
+
     suspend fun update(transform: (Settings) -> Settings) {
         context.settingsDataStore.edit { p ->
             val s = transform(fromPrefs(p))
@@ -127,6 +146,9 @@ class SettingsStore(private val context: Context) {
             EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
         )
     }
+
+    fun mailPassword(): String? = secrets.getString("mail_password", null)?.takeIf { it.isNotEmpty() }
+    fun setMailPassword(value: String?) = secrets.edit().putString("mail_password", value).apply()
 
     fun claudeApiKey(): String? = secrets.getString("claude_api_key", null)?.takeIf { it.isNotBlank() }
     fun setClaudeApiKey(value: String?) = secrets.edit().putString("claude_api_key", value?.trim()).apply()

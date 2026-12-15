@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import kotlinx.coroutines.launch
 import com.willy.mailbrief.outlookapp.OutlookApp
 import com.willy.mailbrief.outlookapp.OutlookNotificationListener
 
@@ -32,6 +33,10 @@ class OpenMailActivity : Activity() {
         super.onCreate(savedInstanceState)
         val link = intent.getStringExtra(EXTRA_LINK).orEmpty()
         val id = intent.getStringExtra(EXTRA_ID)
+        if (id != null) {
+            val sl = com.willy.mailbrief.ServiceLocator.get(applicationContext)
+            sl.scope.launch { sl.snapshots.markLocallyRead(id) }
+        }
         val opened = when {
             link.startsWith("https://") -> runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link))) }.isSuccess
             id != null -> OutlookNotificationListener.openCaptured(this, id)

@@ -33,6 +33,7 @@ class SnapshotStore(private val context: Context) {
         val people = stringPreferencesKey("people")
         val seenIds = stringSetPreferencesKey("seen_ids")
         val captured = stringPreferencesKey("captured_mail")
+        val localRead = stringSetPreferencesKey("local_read")
     }
 
     val digestFlow: Flow<Digest> = context.snapshotDataStore.data.map { it.decode(K.digest) ?: Digest() }
@@ -68,6 +69,18 @@ class SnapshotStore(private val context: Context) {
     suspend fun upsertCaptured(mail: CapturedMail) = editCaptured { list ->
         val old = list.firstOrNull { it.id == mail.id }
         list.filterNot { it.id == mail.id } + mail.copy(read = old?.read ?: mail.read, postedAt = old?.postedAt ?: mail.postedAt)
+    }
+
+    /** Webmail rows: keep the first-seen time, take the latest read state from the page. */
+    suspend fun upsertWebmail(rows: List<CapturedMail>) = editCaptured { list ->
+        val byId = list.associateBy { it.id }
+        list.filterNot { c -> rows.any { it.id == c.id } } + rows.map { r -> byId[r.id]?.let { old -> r.copy(postedAt = old.postedAt) } ?: r }
+    }
+
+    /** Mail the user opened from MailBrief (POP3 has no read flag on the server). */
+    suspend fun localRead(): Set<String> = context.snapshotDataStore.data.first()[K.localRead] ?: emptySet()
+    suspend fun markLocallyRead(id: String) {
+        context.snapshotDataStore.edit { p -> p[K.localRead] = ((p[K.localRead] ?: emptySet()) + id).toList().takeLast(2000).toSet() }
     }
 
     suspend fun markCapturedReadByKey(key: String) = editCaptured { list -> list.map { if (it.key == key) it.copy(read = true) else it } }

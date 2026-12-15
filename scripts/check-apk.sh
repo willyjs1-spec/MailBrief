@@ -12,6 +12,10 @@ FAIL=0
   echo "== Manifest (package, SDK levels) =="
   "$BT/aapt2" dump badging "$APK" | grep -E "^package:|sdkVersion|targetSdkVersion|application-label:" || FAIL=1
   echo
+  echo "== Play Protect sensitive permissions (must be none: browser sideloads are blocked in Indonesia) =="
+  BAD=$("$BT/aapt2" dump xmltree "$APK" --file AndroidManifest.xml | grep -oE "BIND_NOTIFICATION_LISTENER_SERVICE|BIND_ACCESSIBILITY_SERVICE|READ_SMS|RECEIVE_SMS" | sort -u || true)
+  if [ -z "$BAD" ]; then echo "none: OK"; else echo "FOUND: $BAD"; FAIL=1; fi
+  echo
   echo "== Signature (v2/v3 required on Android 11+) =="
   "$BT/apksigner" verify --verbose "$APK" | grep -E "Verifies|v1 scheme|v2 scheme|v3 scheme|v3.1 scheme|Number of signers" || FAIL=1
   "$BT/apksigner" verify "$APK" || FAIL=1

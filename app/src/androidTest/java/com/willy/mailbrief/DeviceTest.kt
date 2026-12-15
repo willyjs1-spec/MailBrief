@@ -213,6 +213,8 @@ class DeviceTest {
      */
     @Test
     fun outlookAppModeEndToEnd() = runBlocking {
+        org.junit.Assume.assumeTrue("notification mode exists only in the managed build",
+            com.willy.mailbrief.outlookapp.OutlookApp.isListenerDeclared(ctx))
         val sl = ServiceLocator.get(ctx)
         shell("cmd notification allow_listener ${ctx.packageName}/${com.willy.mailbrief.outlookapp.OutlookNotificationListener::class.java.name}")
         Thread.sleep(1_500)
@@ -258,6 +260,150 @@ class DeviceTest {
         } finally {
             sl.settings.update { it.copy(mailSource = MailSource.GRAPH, vipEmails = emptySet()) }
         }
+    }
+
+    /** The sideload (standard) APK must not declare what Play Protect blocks: notification listener, accessibility, SMS. */
+    @Test
+    fun standardBuildIsSideloadSafe() {
+        org.junit.Assume.assumeTrue(BuildConfig.FLAVOR == "standard")
+        assertFalse(com.willy.mailbrief.outlookapp.OutlookApp.isListenerDeclared(ctx))
+        val pm = ctx.packageManager
+        @Suppress("DEPRECATION")
+        val info = pm.getPackageInfo(ctx.packageName, android.content.pm.PackageManager.GET_PERMISSIONS or android.content.pm.PackageManager.GET_SERVICES)
+        val perms = info.requestedPermissions?.toList().orEmpty()
+        assertFalse(perms.any { it.endsWith("READ_SMS") || it.endsWith("RECEIVE_SMS") })
+        val sensitive = info.services.orEmpty().filter {
+            it.permission == android.Manifest.permission.BIND_NOTIFICATION_LISTENER_SERVICE ||
+                it.permission == android.Manifest.permission.BIND_ACCESSIBILITY_SERVICE
+        }
+        assertTrue("sensitive services: $sensitive", sensitive.isEmpty())
+    }
+
+    private fun reachable(host: String, port: Int) = runCatching {
+        java.net.Socket().use { it.connect(java.net.InetSocketAddress(host, port), 3_000) }; true
+    }.getOrDefault(false)
+
+    /** Mail written by someone else, delivered to the test server without login. */
+    private fun deliver(host: String, from: String, subject: String, body: String) {
+        val props = java.util.Properties().apply { put("mail.smtp.host", host); put("mail.smtp.port", "3025") }
+        val session = javax.mail.Session.getInstance(props)
+        val msg = javax.mail.internet.MimeMessage(session).apply {
+            setFrom(javax.mail.internet.InternetAddress(from))
+            setRecipients(javax.mail.Message.RecipientType.TO, "willy@ioh.test")
+            setSubject(subject, "UTF-8"); setText(body, "UTF-8"); sentDate = java.util.Date()
+        }
+        javax.mail.Transport.send(msg)
+    }
+
+    /**
+     * SMTP, IMAP and POP3 against a real mail server (GreenMail, started by CI on the host = 10.0.2.2):
+     * others write to the user; MailBrief sends over SMTP; reads over IMAP and POP3; e-mails the summary.
+     */
+    @Test
+    fun mailProtocolsEndToEnd() = runBlocking {
+        val host = "10.0.2.2"
+        assertTrue("test mail server (GreenMail) not reachable on $host", reachable(host, 3143))
+        val sl = ServiceLocator.get(ctx)
+        val cfg = MailServerConfig(
+            preset = ServerPreset.CUSTOM, username = "willy@ioh.test", auth = MailAuth.PASSWORD,
+            imap = Endpoint(host, 3143, Security.NONE), pop = Endpoint(host, 3110, Security.NONE),
+            smtp = Endpoint(host, 3025, Security.NONE), smtpDigestTo = "willy@ioh.test",
+        )
+        sl.settings.saveServer(cfg)
+        sl.settings.setMailPassword("rahasia123")
+        val start = System.currentTimeMillis()
+
+        deliver(host, "Rina Wulandari <rina@ioh.test>", "Mohon persetujuan PO perangkat Q1",
+            "Dear Pak Willy,\n\nMohon Bapak dapat menyetujui PO ini paling lambat 18/12/2026.\n\nRegards,\nRina")
+        deliver(host, "Vendor News <newsletter@vendor.example>", "Promo akhir tahun", "Diskon 50% untuk semua produk.")
+        sl.mail.send(cfg, "willy@ioh.test", "Tes MailBrief (SMTP)", "Email uji dari MailBrief.")
+        Thread.sleep(1_500)
+
+        try {
+            // IMAP
+            sl.settings.update { it.copy(mailSource = MailSource.IMAP, vipEmails = setOf("rina@ioh.test")) }
+            val d1 = sl.engine.run(notify = false)
+            assertTrue("IMAP digest not connected: ${d1.error}", d1.signedIn)
+            val po = d1.items.first { it.subject == "Mohon persetujuan PO perangkat Q1" }
+            assertEquals("Rina Wulandari", po.fromName)
+            assertTrue("approval not detected over IMAP", po.isApproval)
+            assertEquals(Priority.HIGH, po.priority)
+            assertFalse(po.isRead)
+            assertTrue("SMTP-sent test mail not found over IMAP", d1.items.any { it.subject == "Tes MailBrief (SMTP)" })
+            assertEquals(Priority.LOW, d1.items.first { it.subject == "Promo akhir tahun" }.priority)
+
+            // POP3
+            sl.settings.update { it.copy(mailSource = MailSource.POP3) }
+            val d2 = sl.engine.run(notify = false)
+            assertTrue("POP3 digest not connected: ${d2.error}", d2.signedIn)
+            assertTrue("approval mail not found over POP3", d2.items.any { it.subject == "Mohon persetujuan PO perangkat Q1" && it.isApproval })
+
+            // SMTP: summary e-mail arrives in the inbox
+            sl.digestMailer.send(d2)
+            Thread.sleep(1_000)
+            val inbox = sl.mail.fetchImap(cfg, start - 60_000)
+            assertTrue("summary e-mail not delivered", inbox.any { it.subject.startsWith("Ringkasan email") })
+
+            // Wrong password gives a clear message
+            sl.settings.setMailPassword("salah-sandi")
+            val err = runCatching { sl.mail.fetchImap(cfg, start) }.exceptionOrNull()
+            assertNotNull("wrong password was accepted", err)
+            val msg = com.willy.mailbrief.mail.friendlyMailError(err!!, host)
+            assertTrue(msg, msg.contains("ditolak"))
+            sl.settings.setMailPassword("rahasia123")
+
+            // Screens: IMAP setup and SMTP section
+            sl.settings.update { it.copy(mailSource = MailSource.IMAP) }
+            val device = UiDevice.getInstance(instr)
+            ActivityScenario.launch(MainActivity::class.java).use {
+                dismissSystemAnr(device)
+                assertTrue(device.wait(Until.hasObject(By.textContains("Metode koneksi")), 15_000))
+                device.waitForIdle(); Thread.sleep(800)
+                Shots.save(ctx, "protocol-1-top", instr.uiAutomation.takeScreenshot())
+                repeat(4) { i ->
+                    device.swipe(device.displayWidth / 2, (device.displayHeight * 0.80).toInt(), device.displayWidth / 2, (device.displayHeight * 0.25).toInt(), 25)
+                    device.waitForIdle(); Thread.sleep(600)
+                    Shots.save(ctx, "protocol-${i + 2}-scroll", instr.uiAutomation.takeScreenshot())
+                }
+            }
+        } finally {
+            sl.settings.update { it.copy(mailSource = MailSource.GRAPH, vipEmails = emptySet()) }
+        }
+    }
+
+    /** Webmail: the inbox list of an Outlook-on-the-web style page is read; a sign-in page is recognised. */
+    @Test
+    fun webmailReadsInboxList() = runBlocking {
+        val html = """
+            <html><body><div role="listbox" aria-label="Message list">
+              <div role="option" data-convid="AAQk1" aria-label="Unread Rina Wulandari Mohon persetujuan PO perangkat Q1 10:42">
+                <span title="rina@ioh.co.id">Rina Wulandari</span>
+                <span class="subject_1">Mohon persetujuan PO perangkat Q1</span>
+                <span title="Wed 12/16/2026 10:42 AM">10:42</span>
+                <span class="previewText">Mohon Bapak dapat menyetujui PO ini.</span>
+              </div>
+              <div role="option" data-convid="AAQk2" aria-label="Budi Santoso Update collection rate Tue 4:05 PM">
+                <span title="budi@ioh.co.id">Budi Santoso</span>
+                <span class="subjectLine">Update collection rate</span>
+                <span title="Tue 12/15/2026 4:05 PM">Tue 4:05 PM</span>
+                <span class="preview">Tolong kirim sebelum rapat.</span>
+              </div>
+            </div></body></html>
+        """.trimIndent()
+        val r = com.willy.mailbrief.mail.WebmailReader.readHtml(ctx, html, "https://outlook.office.com/mail/")
+        assertEquals("ok", r.state)
+        assertEquals(2, r.items.size)
+        val first = r.items[0]
+        assertEquals("Rina Wulandari", first.sender)
+        assertEquals("rina@ioh.co.id", first.email)
+        assertEquals("Mohon persetujuan PO perangkat Q1", first.subject)
+        assertTrue(first.unread)
+        assertFalse(r.items[1].unread)
+        assertNotNull(com.willy.mailbrief.mail.WebmailReader.parseTime(first.time))
+
+        val login = com.willy.mailbrief.mail.WebmailReader.readHtml(ctx,
+            "<html><body><form><input type='email'><input type='password'></form></body></html>", "https://login.microsoftonline.com/common/")
+        assertEquals("login", login.state)
     }
 
     /** Opens the app, checks the Outlook account menu, and takes screenshots while scrolling. */

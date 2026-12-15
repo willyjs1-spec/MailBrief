@@ -30,6 +30,20 @@ android {
         }
     }
 
+    // standard: sideload-safe APK (no sensitive permissions). managed: adds the Outlook-app
+    // notification mode, for distribution through Intune / Managed Google Play only.
+    flavorDimensions += "dist"
+    productFlavors {
+        create("standard") { dimension = "dist"; isDefault = true }
+        create("managed") { dimension = "dist"; versionNameSuffix = "-managed" }
+    }
+
+    packaging {
+        resources {
+            excludes += setOf("META-INF/LICENSE.md", "META-INF/NOTICE.md", "META-INF/LICENSE.txt", "META-INF/NOTICE.txt", "META-INF/mailcap.default", "META-INF/mimetypes.default")
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
@@ -42,7 +56,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
-    buildFeatures { compose = true }
+    buildFeatures { compose = true; buildConfig = true }
 }
 
 dependencies {
@@ -77,6 +91,10 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+
+    // POP3 / IMAP / SMTP (JavaMail for Android)
+    implementation("com.sun.mail:android-mail:1.6.7")
+    implementation("com.sun.mail:android-activation:1.6.7")
 
     // Tests
     testImplementation("junit:junit:4.13.2")

@@ -106,19 +106,30 @@ object PriorityEngine {
      * Priority for the "Aplikasi Outlook" mode: notifications carry the sender's display name only
      * (no email, no job title), so it relies on the VIP list (names or emails), approval and urgency words.
      */
-    fun scoreLite(sender: String, subject: String, preview: String, vip: Set<String>, isApproval: Boolean): Result {
+    fun scoreLite(
+        sender: String, subject: String, preview: String, vip: Set<String>, isApproval: Boolean,
+        email: String = "", myDomain: String = "",
+    ): Result {
         val reasons = mutableListOf<String>()
         var score = 10 // Outlook only notifies for mail that reached the (Focused) inbox
         val name = sender.lowercase().trim()
         val isVip = vip.any { v ->
             val x = v.lowercase().trim()
-            x.isNotEmpty() && (name == x || (!x.contains('@') && x.length >= 3 && name.contains(x)) || x.substringBefore('@').replace('.', ' ') == name)
+            x.isNotEmpty() && (name == x || (email.isNotBlank() && email.equals(x, true)) ||
+                (!x.contains('@') && x.length >= 3 && name.contains(x)) || x.substringBefore('@').replace('.', ' ') == name)
         }
-        val relation = if (isVip) Relation.VIP else Relation.UNKNOWN
+        val senderDomain = email.substringAfter('@', "").lowercase()
+        val relation = when {
+            isVip -> Relation.VIP
+            senderDomain.isNotBlank() && myDomain.isNotBlank() && senderDomain == myDomain -> Relation.SAME_COMPANY
+            senderDomain.isNotBlank() && myDomain.isNotBlank() -> Relation.EXTERNAL
+            else -> Relation.UNKNOWN
+        }
+        if (relation == Relation.SAME_COMPANY) score += 12
         if (isVip) { score += 45; reasons += "VIP" }
         if (isApproval) { score += 22; reasons += "Butuh approval" }
         if (urgentWords.containsMatchIn(subject) || urgentWords.containsMatchIn(preview.take(300))) { score += 15; reasons += "Mendesak" }
-        if (bulkSender.containsMatchIn(name.replace(" ", ""))) score -= 30
+        if (bulkSender.containsMatchIn(name.replace(" ", "")) || bulkSender.containsMatchIn(email)) score -= 30
         val priority = when {
             score >= 60 -> Priority.HIGH
             score >= 30 -> Priority.MEDIUM

@@ -15,7 +15,8 @@ class MailSyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(c
         val sl = ServiceLocator.get(applicationContext)
         val settings = sl.settings.current()
         val result = try {
-            sl.engine.run(notify = true)
+            val digest = sl.engine.run(notify = true)
+            runCatching { sl.digestMailer.maybeSend(digest) } // daily summary e-mail over SMTP (optional)
             Result.success()
         } catch (e: Exception) {
             if (runAttemptCount < 3) Result.retry() else Result.failure()

@@ -113,6 +113,29 @@ class AuthManager(private val context: Context) {
         return granted
     }
 
+    /** Silent token for another resource, e.g. Outlook IMAP/POP/SMTP (XOAUTH2). */
+    suspend fun tokenForScopes(scopes: List<String>): String = withContext(Dispatchers.IO) {
+        val c = client()
+        val acc = c.currentAccount?.currentAccount ?: throw NotSignedInException("Masuk dulu dengan OAuth Microsoft di menu Akun Outlook")
+        silent(c, acc, scopes) ?: throw NotSignedInException("Izin OAuth untuk protokol email belum diberikan. Tekan \"Masuk dengan Microsoft\".")
+    }
+
+    /** Interactive consent for protocol scopes. Signs in first when no account is present. */
+    suspend fun consentScopes(activity: Activity, scopes: List<String>): String {
+        val c = client()
+        val acc = account() ?: signIn(activity)
+        return suspendCancellableCoroutine { cont ->
+            c.acquireToken(
+                AcquireTokenParameters.Builder()
+                    .startAuthorizationFromActivity(activity)
+                    .forAccount(acc)
+                    .withScopes(scopes)
+                    .withCallback(callback(cont) { it.accessToken })
+                    .build()
+            )
+        }
+    }
+
     suspend fun signOut() = withContext(Dispatchers.IO) {
         runCatching { client().signOut() }
         orgAccess = null

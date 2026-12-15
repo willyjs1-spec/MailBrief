@@ -13,7 +13,7 @@ adb shell input keyevent 82
 adb logcat -c
 
 # 0) Install the APK exactly as a user would (sideload), then open it from the launcher
-APK=app/build/outputs/apk/debug/app-debug.apk
+APK=app/build/outputs/apk/standard/debug/app-standard-debug.apk
 adb install "$APK" 2>&1 | tee "$OUT/install.txt"
 grep -q "^Success" "$OUT/install.txt"; INSTALL_EXIT=$?
 adb shell dumpsys package $PKG | grep -E "versionName|targetSdk|minSdk|signatures" >> "$OUT/install.txt" || true
@@ -23,7 +23,7 @@ FIRST_PID=$(adb shell pidof $PKG | tr -d '\r')
 adb exec-out screencap -p > "$OUT/shots/first-launch-after-install.png"
 
 # 1) Instrumented tests (keep the app installed so the smoke test can reuse it)
-gradle :app:connectedDebugAndroidTest -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true --stacktrace 2>&1 | tee "$OUT/connected-test.log"
+gradle :app:connectedStandardDebugAndroidTest -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true --stacktrace 2>&1 | tee "$OUT/connected-test.log"
 TEST_EXIT=${PIPESTATUS[0]}
 
 # 2) Cold start like a user: launch from the launcher intent, wait, check the process is alive
@@ -46,6 +46,7 @@ grep -E "E AndroidRuntime|ANR in $PKG" "$OUT/logcat.txt" >> "$OUT/crashes.txt" |
   echo "instrumented_tests_exit=$TEST_EXIT"
   echo "cold_start_pid=${PID:-none}"
   echo "crash_lines=$(wc -l < "$OUT/crashes.txt")"
+  echo "greenmail_reachable_from_host=$( (echo > /dev/tcp/127.0.0.1/3143) 2>/dev/null && echo yes || echo no)"
   echo "android=$(adb shell getprop ro.build.version.release | tr -d '\r') sdk=$(adb shell getprop ro.build.version.sdk | tr -d '\r')"
 } | tee "$OUT/summary.txt"
 

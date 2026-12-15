@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- "managed" build only: for distribution through Intune / Managed Google Play.
+     Play Protect blocks browser-sideloaded APKs that declare a notification listener, so the
+     standard (sideload) build leaves this service out. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- "Aplikasi Outlook" mode: reads mail notifications of Microsoft Outlook for Android -->
+        <service
+            android:name=".outlookapp.OutlookNotificationListener"
+            android:exported="true"
+            android:label="@string/listener_label"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.notification.default_filter_types"
+                android:value="conversations|alerting|silent" />
+        </service>
+
+    </application>
+</manifest>

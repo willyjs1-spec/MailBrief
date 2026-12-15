@@ -22,6 +22,10 @@ object OutlookApp {
 
     fun listenerComponent(ctx: Context) = ComponentName(ctx, OutlookNotificationListener::class.java)
 
+    /** False in the standard (sideload) build, which leaves the notification listener out for Play Protect. */
+    fun isListenerDeclared(ctx: Context): Boolean =
+        runCatching { ctx.packageManager.getServiceInfo(listenerComponent(ctx), 0) }.isSuccess
+
     /** Opens the system page where the user allows MailBrief to read notifications. */
     fun accessSettingsIntents(ctx: Context): List<Intent> = listOfNotNull(
         if (Build.VERSION.SDK_INT >= 30) Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS)

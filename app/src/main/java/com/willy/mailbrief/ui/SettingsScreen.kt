@@ -127,6 +127,9 @@ fun SettingsScreen(vm: MainViewModel, activity: Activity) {
             // ---------- 1. Outlook connector: sign-in menu
             item { AccountSection(vm, activity) }
 
+            // ---------- SMTP: send the summary by e-mail
+            item { SmtpSection(vm, activity) }
+
             // ---------- Pending approvals
             if (approvals.isNotEmpty()) item {
                 Section(Icons.Outlined.Approval, "Menunggu approval Anda", "${approvals.size} permintaan") {

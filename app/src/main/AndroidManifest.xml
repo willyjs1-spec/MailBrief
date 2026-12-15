@@ -60,6 +60,12 @@
                 android:resource="@xml/mail_brief_widget_info" />
         </receiver>
 
+        <!-- Webmail sign-in (Outlook on the web / Exchange OWA) -->
+        <activity
+            android:name=".ui.WebmailLoginActivity"
+            android:exported="false"
+            android:theme="@style/Theme.MailBrief" />
+
         <!-- Opens one email (web link, Outlook's own intent, or the Outlook app) -->
         <activity
             android:name=".ui.OpenMailActivity"
@@ -68,20 +74,6 @@
             android:noHistory="true"
             android:taskAffinity=""
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
-
-        <!-- "Aplikasi Outlook" mode: reads mail notifications of Microsoft Outlook for Android -->
-        <service
-            android:name=".outlookapp.OutlookNotificationListener"
-            android:exported="true"
-            android:label="@string/listener_label"
-            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
-            <intent-filter>
-                <action android:name="android.service.notification.NotificationListenerService" />
-            </intent-filter>
-            <meta-data
-                android:name="android.service.notification.default_filter_types"
-                android:value="conversations|alerting|silent" />
-        </service>
 
         <!-- Approval reminder notification actions (Snooze / Done) -->
         <receiver

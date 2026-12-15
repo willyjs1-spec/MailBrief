@@ -13,6 +13,11 @@ import android.service.notification.NotificationListenerService
 import com.willy.mailbrief.data.Digest
 import com.willy.mailbrief.data.MailSource
 import com.willy.mailbrief.outlookapp.OutlookApp
+import com.willy.mailbrief.data.MailServerConfig
+import com.willy.mailbrief.mail.MailProtocolClient
+import com.willy.mailbrief.mail.Protocol
+import com.willy.mailbrief.mail.WebmailReader
+import com.willy.mailbrief.mail.friendlyMailError
 import com.willy.mailbrief.data.OrgContext
 import com.willy.mailbrief.data.PendingApproval
 import com.willy.mailbrief.data.Person
@@ -112,6 +117,83 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun say(text: String) { _message.value = text }
+
+    // ------------------------------------------------------------------ IMAP / POP3 / SMTP / Webmail
+    val server: StateFlow<MailServerConfig> = sl.settings.serverFlow.stateIn(viewModelScope, SharingStarted.Eagerly, MailServerConfig())
+    private val _hasPassword = MutableStateFlow(sl.settings.mailPassword() != null)
+    val hasPassword: StateFlow<Boolean> = _hasPassword
+    private val _protoBusy = MutableStateFlow(false)
+    val protoBusy: StateFlow<Boolean> = _protoBusy
+    private val _protoResult = MutableStateFlow<Pair<Boolean, String>?>(null) // ok?, text
+    val protoResult: StateFlow<Pair<Boolean, String>?> = _protoResult
+
+    fun saveServer(cfg: MailServerConfig, password: String?) = viewModelScope.launch {
+        sl.settings.saveServer(cfg)
+        if (!password.isNullOrEmpty()) { sl.settings.setMailPassword(password); _hasPassword.value = true }
+        _protoResult.value = null
+        _message.value = "Pengaturan server tersimpan"
+    }
+
+    fun forgetPassword() { sl.settings.setMailPassword(null); _hasPassword.value = false }
+
+    private fun proto(block: suspend () -> String) = viewModelScope.launch {
+        _protoBusy.value = true; _protoResult.value = null
+        try {
+            _protoResult.value = true to block()
+        } catch (e: Exception) {
+            val cfg = server.value
+            val host = when (settings.value.mailSource) { MailSource.POP3 -> cfg.pop.host; else -> cfg.imap.host }
+            _protoResult.value = false to friendlyMailError(e, host)
+        } finally {
+            _protoBusy.value = false
+        }
+    }
+
+    /** Reads the last 24 hours over IMAP or POP3 and reports what came back. */
+    fun testIncoming(pop: Boolean, draft: MailServerConfig? = null) = proto {
+        val cfg = draft ?: server.value
+        val list = if (pop) sl.mail.fetchPop(cfg, System.currentTimeMillis() - 24 * 3600_000L)
+            else sl.mail.fetchImap(cfg, System.currentTimeMillis() - 24 * 3600_000L)
+        syncNow()
+        "Terhubung lewat ${if (pop) "POP3" else "IMAP"} ke ${if (pop) cfg.pop.host else cfg.imap.host}: ${list.size} email dalam 24 jam" +
+            (list.firstOrNull()?.let { " · terbaru: \"${it.subject.take(40)}\"" } ?: "")
+    }
+
+    /** Sends a short test e-mail to the user's own address over SMTP. */
+    fun testSmtp(draft: MailServerConfig? = null) = proto {
+        val cfg = draft ?: server.value
+        val to = cfg.smtpDigestTo.ifBlank { cfg.username }
+        sl.mail.send(cfg, to, "Tes MailBrief (SMTP)", "Email uji dari MailBrief. Koneksi SMTP ke ${cfg.smtp.host}:${cfg.smtp.port} berhasil.")
+        "Email uji terkirim ke $to lewat ${cfg.smtp.host}"
+    }
+
+    fun sendDigestNow() = proto {
+        sl.digestMailer.send(sl.snapshots.digest())
+        "Ringkasan terkirim ke ${server.value.smtpDigestTo.ifBlank { server.value.username }}"
+    }
+
+    /** OAuth 2.0 consent for IMAP / POP3 / SMTP on Microsoft 365 (needs the Azure configuration). */
+    fun oauthConsent(activity: Activity, protocol: Protocol) = proto {
+        sl.auth.consentScopes(activity, MailProtocolClient.OAUTH_SCOPES.getValue(protocol))
+        refreshAuth()
+        "Izin OAuth untuk ${protocol.label} diberikan"
+    }
+
+    fun testWebmail(draft: MailServerConfig? = null) = proto {
+        val r = WebmailReader.read(getApplication(), (draft ?: server.value).webmailUrl)
+        when (r.state) {
+            "ok" -> { syncNow(); "Webmail terbaca: ${r.items.size} email di kotak masuk · terbaru: \"${r.items.first().subject.take(40)}\"" }
+            "login" -> throw IllegalStateException("Belum masuk atau sesi berakhir. Tekan \"Masuk ke webmail\".")
+            "empty" -> throw IllegalStateException("Halaman webmail terbuka, tetapi daftar email tidak terbaca. Buka webmail sekali, pastikan kotak masuk tampil, lalu coba lagi.")
+            else -> throw IllegalStateException("Halaman webmail tidak selesai dimuat. Periksa koneksi lalu coba lagi.")
+        }
+    }
+
+    fun signOutWebmail() {
+        WebmailReader.clearSession()
+        _protoResult.value = null
+        _message.value = "Sesi webmail dihapus dari HP ini"
+    }
 
     // ------------------------------------------------------------------ Outlook account
     fun refreshAuth() = viewModelScope.launch {

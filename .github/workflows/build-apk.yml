@@ -30,17 +30,18 @@ jobs:
         run: |
           bash scripts/prepare-build.sh
           grep '^SIG_HASH=' "$GITHUB_ENV" | cut -d= -f2- > sig-hash.txt
-      - name: Unit tests (priority, approval, summary logic)
-        run: gradle :app:testDebugUnitTest --stacktrace
-      - name: Build APK
-        run: gradle :app:assembleDebug --stacktrace
-      - name: Check APK (signature, SDK levels, 16 KB alignment)
-        run: bash scripts/check-apk.sh app/build/outputs/apk/debug/app-debug.apk
+      - name: Unit tests (priority, approval, summary, protocol logic)
+        run: gradle :app:testStandardDebugUnitTest --stacktrace
+      - name: Build APKs (standard = sideload, managed = Intune / Managed Google Play)
+        run: gradle :app:assembleStandardDebug :app:assembleManagedDebug --stacktrace
+      - name: Check APK (Play Protect permissions, signature, SDK levels, 16 KB alignment)
+        run: bash scripts/check-apk.sh app/build/outputs/apk/standard/debug/app-standard-debug.apk
       - uses: actions/upload-artifact@v4
         with:
           name: MailBrief-apk
           path: |
-            app/build/outputs/apk/debug/app-debug.apk
+            app/build/outputs/apk/standard/debug/app-standard-debug.apk
+            app/build/outputs/apk/managed/debug/app-managed-debug.apk
             apk-check.txt
             sig-hash.txt
           if-no-files-found: error
@@ -65,7 +66,14 @@ jobs:
       - name: Signing key and Azure config
         run: bash scripts/prepare-build.sh
       - name: Build APK
-        run: gradle :app:assembleDebug --stacktrace
+        run: gradle :app:assembleStandardDebug --stacktrace
+      - name: Start test mail server (GreenMail - SMTP 3025, POP3 3110, IMAP 3143)
+        run: |
+          docker run -d --name greenmail -p 3025:3025 -p 3110:3110 -p 3143:3143 \
+            -e GREENMAIL_OPTS="-Dgreenmail.setup.test.smtp -Dgreenmail.setup.test.pop3 -Dgreenmail.setup.test.imap -Dgreenmail.hostname=0.0.0.0 -Dgreenmail.users=willy:rahasia123@ioh.test -Dgreenmail.users.login=email -Dgreenmail.verbose" \
+            greenmail/standalone:latest
+          for i in $(seq 1 30); do (echo > /dev/tcp/127.0.0.1/3143) 2>/dev/null && break; sleep 2; done
+          docker logs greenmail | tail -5
       - name: Enable KVM for the emulator
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -100,7 +108,7 @@ jobs:
         with: { name: MailBrief-apk }
       - name: Rename APK
         run: |
-          find . -name app-debug.apk -exec cp {} "MailBrief-build-${{ github.run_number }}.apk" \;
+          find . -name app-standard-debug.apk -exec cp {} "MailBrief-build-${{ github.run_number }}.apk" \;
           echo "SIG_HASH=$(find . -name sig-hash.txt -exec cat {} \;)" >> "$GITHUB_ENV"
           echo "CHECK_SUMMARY<<EOF" >> "$GITHUB_ENV"; grep -E "^package:|targetSdkVersion|Verifies|v2 scheme|v3 scheme|No native|alignment" $(find . -name apk-check.txt) >> "$GITHUB_ENV"; echo "EOF" >> "$GITHUB_ENV"
       - uses: softprops/action-gh-release@v2
@@ -109,7 +117,8 @@ jobs:
           name: MailBrief build ${{ github.run_number }}
           prerelease: true
           body: |
-            Tested: installed and run on Android 17 (API 37), Android 16 (API 36) and Android 14 (API 34) emulators.
+            Tested: installed and run on Android 17 (API 37), Android 16 (API 36) and Android 14 (API 34) emulators;
+            SMTP, IMAP and POP3 tested against a live test mail server; no Play Protect sensitive permissions.
 
             Signature hash for Azure (Android platform): `${{ env.SIG_HASH }}`
 

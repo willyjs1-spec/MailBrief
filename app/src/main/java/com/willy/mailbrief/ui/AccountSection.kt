@@ -26,6 +26,7 @@ import com.willy.mailbrief.outlookapp.OutlookApp
 import android.content.Intent
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.compose.foundation.clickable
 
 /**
  * "Akun Outlook" menu:
@@ -45,7 +46,12 @@ fun AccountSection(vm: MainViewModel, activity: Activity) {
         onPauseOrDispose { }
     }
 
-    val subtitle = if (appMode) {
+    val cfgNow by vm.server.collectAsState()
+    val subtitle = if (s.mailSource == MailSource.IMAP || s.mailSource == MailSource.POP3) {
+        "${s.mailSource.label} · " + (cfgNow.username.ifBlank { "belum diatur" })
+    } else if (s.mailSource == MailSource.WEBMAIL) {
+        "Webmail · " + cfgNow.webmailUrl.removePrefix("https://").take(40)
+    } else if (appMode) {
         when {
             !app.installed -> "Aplikasi Outlook: belum terpasang"
             !app.access -> "Aplikasi Outlook: izinkan akses notifikasi"
@@ -58,25 +64,33 @@ fun AccountSection(vm: MainViewModel, activity: Activity) {
     }
 
     Section(Icons.Outlined.ManageAccounts, "Akun Outlook", subtitle) {
-        Text("Sumber email", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-        Spacer(Modifier.height(6.dp))
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-            MailSource.entries.forEachIndexed { i, src ->
-                SegmentedButton(
-                    selected = s.mailSource == src,
-                    onClick = { if (s.mailSource != src) vm.setSource(src) },
-                    shape = SegmentedButtonDefaults.itemShape(i, MailSource.entries.size),
-                ) { Text(src.label, maxLines = 1) }
+        Text("Metode koneksi", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+        val ctx = LocalContext.current
+        val sources = MailSource.entries.filter { it != MailSource.OUTLOOK_APP || OutlookApp.isListenerDeclared(ctx) }
+        sources.forEach { src ->
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                    .background(if (s.mailSource == src) MaterialTheme.colorScheme.primary.copy(alpha = 0.08f) else Color.Transparent)
+                    .clickable { if (s.mailSource != src) vm.setSource(src) }.padding(vertical = 6.dp, horizontal = 4.dp),
+                verticalAlignment = Alignment.Top,
+            ) {
+                RadioButton(selected = s.mailSource == src, onClick = { if (s.mailSource != src) vm.setSource(src) })
+                Column(Modifier.weight(1f).padding(top = 10.dp)) {
+                    Text(src.label, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    Text(src.detail, fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f))
+                }
             }
         }
-        Hint(
-            if (appMode) "Membaca email dari notifikasi aplikasi Microsoft Outlook di HP ini. Tidak perlu pendaftaran Azure oleh tim IT."
-            else "Terhubung langsung ke Microsoft 365 (Microsoft Graph). Fitur paling lengkap: jabatan pengirim, struktur organisasi, isi email penuh. Butuh pendaftaran aplikasi oleh tim IT."
-        )
         Spacer(Modifier.height(12.dp))
         HorizontalDivider()
         Spacer(Modifier.height(10.dp))
-        if (appMode) OutlookAppSetup(vm, app) else GraphAccount(vm, a, activity)
+        when (s.mailSource) {
+            MailSource.GRAPH -> GraphAccount(vm, a, activity)
+            MailSource.IMAP -> ProtocolSetup(vm, activity, pop = false)
+            MailSource.POP3 -> ProtocolSetup(vm, activity, pop = true)
+            MailSource.WEBMAIL -> WebmailSetup(vm)
+            MailSource.OUTLOOK_APP -> OutlookAppSetup(vm, app)
+        }
     }
 }
 
