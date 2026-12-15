@@ -65,7 +65,7 @@ object PriorityEngine {
             Relation.DIRECT_REPORT -> 24
             Relation.SAME_DEPARTMENT -> 20
             Relation.SAME_COMPANY -> 12
-            Relation.EXTERNAL -> 0
+            Relation.EXTERNAL, Relation.UNKNOWN -> 0
         }
         if (relation != Relation.EXTERNAL && relation != Relation.SAME_COMPANY) reasons += relation.label
 
@@ -114,7 +114,7 @@ object PriorityEngine {
             val x = v.lowercase().trim()
             x.isNotEmpty() && (name == x || (!x.contains('@') && x.length >= 3 && name.contains(x)) || x.substringBefore('@').replace('.', ' ') == name)
         }
-        val relation = if (isVip) Relation.VIP else Relation.SAME_COMPANY
+        val relation = if (isVip) Relation.VIP else Relation.UNKNOWN
         if (isVip) { score += 45; reasons += "VIP" }
         if (isApproval) { score += 22; reasons += "Butuh approval" }
         if (urgentWords.containsMatchIn(subject) || urgentWords.containsMatchIn(preview.take(300))) { score += 15; reasons += "Mendesak" }

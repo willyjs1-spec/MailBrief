@@ -15,6 +15,7 @@ enum class Relation(val label: String) {
     SAME_COMPANY("Satu perusahaan"),
     VIP("VIP"),
     EXTERNAL("Eksternal"),
+    UNKNOWN("Email"), // Outlook-app mode: relationship not known from a notification
 }
 
 @Serializable
