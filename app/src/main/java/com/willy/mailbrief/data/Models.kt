@@ -90,3 +90,17 @@ data class PendingApproval(
     val snoozedUntil: Long = 0L,
     val done: Boolean = false,
 )
+
+/** A mail captured from a Microsoft Outlook for Android notification ("Aplikasi Outlook" mode). */
+@Serializable
+data class CapturedMail(
+    val id: String,
+    val key: String,
+    val sender: String,
+    val subject: String,
+    val preview: String = "",
+    val account: String? = null,
+    val postedAt: Long,
+    val read: Boolean = false,
+    val hidden: Boolean = false,
+)

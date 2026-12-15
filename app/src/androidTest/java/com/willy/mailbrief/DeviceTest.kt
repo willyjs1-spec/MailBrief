@@ -198,6 +198,64 @@ class DeviceTest {
         Shots.save(ctx, "home-2-widget-list", instr.uiAutomation.takeScreenshot())
     }
 
+    private fun shell(cmd: String): String =
+        instr.uiAutomation.executeShellCommand(cmd).let { pfd ->
+            android.os.ParcelFileDescriptor.AutoCloseInputStream(pfd).bufferedReader().use { it.readText() }
+        }
+
+    /**
+     * "Aplikasi Outlook" mode end to end: notification access granted (as the user does in Settings),
+     * an Outlook-style mail notification is captured, the scheduler builds a digest from it.
+     */
+    @Test
+    fun outlookAppModeEndToEnd() = runBlocking {
+        val sl = ServiceLocator.get(ctx)
+        shell("cmd notification allow_listener ${ctx.packageName}/${com.willy.mailbrief.outlookapp.OutlookNotificationListener::class.java.name}")
+        Thread.sleep(1_500)
+        assertTrue("notification access not granted", com.willy.mailbrief.outlookapp.OutlookApp.hasNotificationAccess(ctx))
+
+        val now = System.currentTimeMillis()
+        fun outlookStyle(title: String, text: String, big: String?) =
+            androidx.core.app.NotificationCompat.Builder(ctx, "test")
+                .setSmallIcon(R.drawable.ic_notify).setContentTitle(title).setContentText(text)
+                .apply { big?.let { setStyle(androidx.core.app.NotificationCompat.BigTextStyle().bigText(it)) } }
+                .setSubText("willy@ioh.co.id").setCategory(android.app.Notification.CATEGORY_EMAIL).build()
+        val n1 = outlookStyle("Rina Wulandari", "Mohon persetujuan PO perangkat Q1",
+            "Mohon persetujuan PO perangkat Q1\nMohon Bapak dapat menyetujui PO ini paling lambat 18/12/2026.")
+        val n2 = outlookStyle("Outlook", "You have a new message", null)
+        assertTrue(com.willy.mailbrief.outlookapp.OutlookNotificationListener.isMailNotification(n1))
+        val m1 = com.willy.mailbrief.outlookapp.OutlookNotificationListener.capture(ctx, "0|com.microsoft.office.outlook|101|null|10001", n1, now)!!
+        val m2 = com.willy.mailbrief.outlookapp.OutlookNotificationListener.capture(ctx, "0|com.microsoft.office.outlook|102|null|10001", n2, now - 60_000)!!
+        assertTrue(m2.hidden)
+
+        sl.settings.update { it.copy(mailSource = MailSource.OUTLOOK_APP, vipEmails = setOf("rina wulandari")) }
+        try {
+            val d = sl.engine.run(notify = false)
+            assertTrue("digest not connected", d.signedIn)
+            val item = d.items.first { it.id == m1.id }
+            assertEquals("Mohon persetujuan PO perangkat Q1", item.subject)
+            assertEquals("Rina Wulandari", item.fromName)
+            assertTrue("approval not detected", item.isApproval)
+            assertEquals(Priority.HIGH, item.priority)
+
+            val device = UiDevice.getInstance(instr)
+            ActivityScenario.launch(MainActivity::class.java).use {
+                dismissSystemAnr(device)
+                assertTrue(device.wait(Until.hasObject(By.textContains("Aplikasi Outlook")), 15_000))
+                device.waitForIdle(); Thread.sleep(800)
+                Shots.save(ctx, "outlook-mode-1", instr.uiAutomation.takeScreenshot())
+                device.swipe(device.displayWidth / 2, (device.displayHeight * 0.80).toInt(), device.displayWidth / 2, (device.displayHeight * 0.30).toInt(), 25)
+                device.waitForIdle(); Thread.sleep(600)
+                Shots.save(ctx, "outlook-mode-2", instr.uiAutomation.takeScreenshot())
+                device.swipe(device.displayWidth / 2, (device.displayHeight * 0.80).toInt(), device.displayWidth / 2, (device.displayHeight * 0.30).toInt(), 25)
+                device.waitForIdle(); Thread.sleep(600)
+                Shots.save(ctx, "outlook-mode-3", instr.uiAutomation.takeScreenshot())
+            }
+        } finally {
+            sl.settings.update { it.copy(mailSource = MailSource.GRAPH, vipEmails = emptySet()) }
+        }
+    }
+
     /** Opens the app, checks the Outlook account menu, and takes screenshots while scrolling. */
     @Test
     fun appLaunchesAndShowsAccountMenu() {

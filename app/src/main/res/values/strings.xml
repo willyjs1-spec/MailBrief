@@ -5,4 +5,5 @@
     <string name="widget_description">Ringkasan email Outlook, prioritas berdasarkan jabatan, dan pengingat approval.</string>
     <string name="channel_updates">Update email</string>
     <string name="channel_approvals">Pengingat approval</string>
+    <string name="listener_label">MailBrief: email dari aplikasi Outlook</string>
 </resources>

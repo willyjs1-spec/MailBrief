@@ -47,20 +47,21 @@ object ApprovalDetector {
     private val dueHints = Regex("""(by|before|due|deadline|paling lambat|sebelum|batas waktu|maks(imal)?)""", RegexOption.IGNORE_CASE)
 
     fun detect(msg: GMessage, zone: ZoneId = ZoneId.systemDefault()): Result {
-        val subject = msg.subject.orEmpty()
-        val body = (msg.body?.content ?: msg.bodyPreview).take(4000)
-        val sender = msg.from?.emailAddress?.address.orEmpty()
+        val flagDate = msg.flag?.dueDateTime
+        val flagDue = flagDate?.dateTime?.let {
+            runCatching { LocalDateTime.parse(it.take(19)).atZone(ZoneId.of(flagDate?.timeZone ?: "UTC")).toInstant().toEpochMilli() }.getOrNull()
+        }
+        return detectText(msg.subject.orEmpty(), msg.body?.content ?: msg.bodyPreview, msg.from?.emailAddress?.address.orEmpty(), flagDue, zone)
+    }
 
+    /** Same rules on plain text (used for Outlook-app notifications, where only subject + preview exist). */
+    fun detectText(subject: String, bodyText: String, sender: String, flagDue: Long? = null, zone: ZoneId = ZoneId.systemDefault()): Result {
+        val body = bodyText.take(4000)
         if (notARequest.containsMatchIn(subject)) return Result(false, null)
         val hit = subjectPatterns.containsMatchIn(subject) ||
             bodyPatterns.containsMatchIn(body) ||
             (workflowSenders.containsMatchIn(sender) && Regex("approv|persetujuan", RegexOption.IGNORE_CASE).containsMatchIn(subject + body.take(500)))
         if (!hit) return Result(false, null)
-
-        val flagDate = msg.flag?.dueDateTime
-        val flagDue = flagDate?.dateTime?.let {
-            runCatching { LocalDateTime.parse(it.take(19)).atZone(ZoneId.of(flagDate?.timeZone ?: "UTC")).toInstant().toEpochMilli() }.getOrNull()
-        }
         return Result(true, flagDue ?: dueFromText(subject + "\n" + body, zone))
     }
 

@@ -11,15 +11,15 @@ import com.willy.mailbrief.priority.OrgDirectory
 import com.willy.mailbrief.sync.MailSyncEngine
 
 /** Minimal manual DI: one instance of each service per process. */
-class ServiceLocator private constructor(context: Context) {
-    val auth = AuthManager(context)
-    val settings = SettingsStore(context)
-    val snapshots = SnapshotStore(context)
-    val notifier = Notifier(context)
+class ServiceLocator private constructor(private val appContext: Context) {
+    val auth = AuthManager(appContext)
+    val settings = SettingsStore(appContext)
+    val snapshots = SnapshotStore(appContext)
+    val notifier = Notifier(appContext)
     val graph = GraphClient { auth.accessToken() }
     val org = OrgDirectory(graph, snapshots)
     val approvals = ApprovalTracker(snapshots, notifier)
-    val engine = MailSyncEngine(graph, org, settings, snapshots, notifier, approvals)
+    val engine = MailSyncEngine(appContext, graph, org, settings, snapshots, notifier, approvals)
 
     companion object {
         @Volatile private var instance: ServiceLocator? = null

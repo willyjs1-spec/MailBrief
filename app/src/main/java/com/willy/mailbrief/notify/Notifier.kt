@@ -113,8 +113,8 @@ class Notifier(private val context: Context) {
             .setContentTitle(title + if (pendingCount > 1) " · $pendingCount total" else "")
             .setContentText("${a.subject} — ${a.fromName}")
             .setStyle(NotificationCompat.BigTextStyle().bigText("${a.subject}\nDari ${a.fromName}"))
-            .setContentIntent(openUrl(a.webLink, notifId))
-            .addAction(0, "Buka di Outlook", openUrl(a.webLink, notifId + 1))
+            .setContentIntent(openMail(a.messageId, a.webLink, notifId))
+            .addAction(0, "Buka di Outlook", openMail(a.messageId, a.webLink, notifId + 1))
             .addAction(0, "Tunda 1 jam", action(ApprovalActionReceiver.ACTION_SNOOZE, a.messageId, notifId))
             .addAction(0, "Sudah selesai", action(ApprovalActionReceiver.ACTION_DONE, a.messageId, notifId))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
@@ -142,8 +142,8 @@ class Notifier(private val context: Context) {
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
-    private fun openUrl(url: String, req: Int): PendingIntent = PendingIntent.getActivity(
-        context, req, Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+    private fun openMail(id: String, webLink: String, req: Int): PendingIntent = PendingIntent.getActivity(
+        context, req, com.willy.mailbrief.ui.OpenMailActivity.intent(context, id, webLink),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 

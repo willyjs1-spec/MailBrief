@@ -74,7 +74,10 @@ fun SettingsScreen(vm: MainViewModel, activity: Activity) {
     val digest by vm.digest.collectAsState()
     val approvals by vm.approvals.collectAsState()
     val auth by vm.auth.collectAsState()
-    val account = (auth.status as? com.willy.mailbrief.auth.AuthStatus.SignedIn)?.username
+    val outlookApp by vm.outlookApp.collectAsState()
+    val appMode = s.mailSource == com.willy.mailbrief.data.MailSource.OUTLOOK_APP
+    val account = if (appMode) (if (outlookApp.access) "Terhubung lewat aplikasi Outlook di HP ini" else null)
+        else (auth.status as? com.willy.mailbrief.auth.AuthStatus.SignedIn)?.username
     val org by vm.org.collectAsState()
     val msg by vm.message.collectAsState()
     val hasKey by vm.hasApiKey.collectAsState()
@@ -224,13 +227,13 @@ fun SettingsScreen(vm: MainViewModel, activity: Activity) {
                         }
                     }
                     Spacer(Modifier.height(8.dp))
-                    Text("Pengirim VIP", style = MaterialTheme.typography.labelLarge)
+                    Text("Pengirim VIP (email atau nama)", style = MaterialTheme.typography.labelLarge)
                     var vip by remember { mutableStateOf("") }
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        OutlinedTextField(vip, { vip = it.trim() }, Modifier.weight(1f), placeholder = { Text("nama@kantor.com") }, singleLine = true,
+                        OutlinedTextField(vip, { vip = it }, Modifier.weight(1f), placeholder = { Text("nama@kantor.com atau Budi Santoso") }, singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email))
                         TextButton(onClick = {
-                            if ('@' in vip) { val e = vip.lowercase(); vm.update { it.copy(vipEmails = it.vipEmails + e) }; vip = "" }
+                            if (vip.trim().length >= 3) { val e = vip.trim().lowercase(); vm.update { it.copy(vipEmails = it.vipEmails + e) }; vip = "" }
                         }) { Text("Tambah") }
                     }
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

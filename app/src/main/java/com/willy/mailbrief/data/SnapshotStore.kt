@@ -32,6 +32,7 @@ class SnapshotStore(private val context: Context) {
         val org = stringPreferencesKey("org")
         val people = stringPreferencesKey("people")
         val seenIds = stringSetPreferencesKey("seen_ids")
+        val captured = stringPreferencesKey("captured_mail")
     }
 
     val digestFlow: Flow<Digest> = context.snapshotDataStore.data.map { it.decode(K.digest) ?: Digest() }
@@ -59,6 +60,25 @@ class SnapshotStore(private val context: Context) {
     suspend fun seenIds(): Set<String> = context.snapshotDataStore.data.first()[K.seenIds] ?: emptySet()
     suspend fun saveSeenIds(ids: Set<String>) {
         context.snapshotDataStore.edit { it[K.seenIds] = ids.toList().takeLast(1000).toSet() }
+    }
+
+    // ---- Mail captured from Outlook for Android notifications (kept 7 days, max 500)
+    suspend fun captured(): List<CapturedMail> = context.snapshotDataStore.data.first().decode(K.captured) ?: emptyList()
+
+    suspend fun upsertCaptured(mail: CapturedMail) = editCaptured { list ->
+        val old = list.firstOrNull { it.id == mail.id }
+        list.filterNot { it.id == mail.id } + mail.copy(read = old?.read ?: mail.read, postedAt = old?.postedAt ?: mail.postedAt)
+    }
+
+    suspend fun markCapturedReadByKey(key: String) = editCaptured { list -> list.map { if (it.key == key) it.copy(read = true) else it } }
+
+    private suspend fun editCaptured(change: (List<CapturedMail>) -> List<CapturedMail>) {
+        val cutoff = System.currentTimeMillis() - 7L * 24 * 3600 * 1000
+        context.snapshotDataStore.edit { p ->
+            val current = p.decode<List<CapturedMail>>(K.captured) ?: emptyList()
+            val next = change(current).filter { it.postedAt >= cutoff }.sortedBy { it.postedAt }.takeLast(500)
+            p[K.captured] = json.encodeToString(next)
+        }
     }
 
     suspend fun clearAll() { context.snapshotDataStore.edit { it.clear() } }

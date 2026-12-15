@@ -14,7 +14,15 @@ private val Context.settingsDataStore by preferencesDataStore(name = "settings")
 enum class IntervalUnit(val label: String, val minutes: Int) { MINUTES("Menit", 1), HOURS("Jam", 60) }
 enum class SummaryEngine(val label: String) { ON_DEVICE("Di perangkat (offline)"), CLAUDE("Claude AI") }
 
+/** Where mail comes from. */
+enum class MailSource(val label: String) {
+    GRAPH("Microsoft 365"),
+    OUTLOOK_APP("Aplikasi Outlook"),
+}
+
 data class Settings(
+    // Connection
+    val mailSource: MailSource = MailSource.GRAPH,
     // Scheduler
     val syncEnabled: Boolean = true,
     val intervalValue: Int = 15,
@@ -44,6 +52,7 @@ data class Settings(
 class SettingsStore(private val context: Context) {
 
     private object K {
+        val source = stringPreferencesKey("mail_source")
         val syncEnabled = booleanPreferencesKey("sync_enabled")
         val intervalValue = intPreferencesKey("interval_value")
         val intervalUnit = stringPreferencesKey("interval_unit")
@@ -66,6 +75,7 @@ class SettingsStore(private val context: Context) {
     private fun fromPrefs(p: Preferences): Settings {
         val d = Settings()
         return Settings(
+            mailSource = p[K.source]?.let { runCatching { MailSource.valueOf(it) }.getOrNull() } ?: d.mailSource,
             syncEnabled = p[K.syncEnabled] ?: d.syncEnabled,
             intervalValue = p[K.intervalValue] ?: d.intervalValue,
             intervalUnit = p[K.intervalUnit]?.let { runCatching { IntervalUnit.valueOf(it) }.getOrNull() } ?: d.intervalUnit,
@@ -89,6 +99,7 @@ class SettingsStore(private val context: Context) {
     suspend fun update(transform: (Settings) -> Settings) {
         context.settingsDataStore.edit { p ->
             val s = transform(fromPrefs(p))
+            p[K.source] = s.mailSource.name
             p[K.syncEnabled] = s.syncEnabled
             p[K.intervalValue] = s.intervalValue
             p[K.intervalUnit] = s.intervalUnit.name

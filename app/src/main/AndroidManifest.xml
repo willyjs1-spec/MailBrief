@@ -5,6 +5,16 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- Package visibility (Android 11+): detect and open Microsoft Outlook for Android -->
+    <queries>
+        <package android:name="com.microsoft.office.outlook" />
+        <package android:name="com.microsoft.outlooklite" />
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="market" />
+        </intent>
+    </queries>
+
     <application
         android:name=".MailBriefApp"
         android:allowBackup="false"
@@ -49,6 +59,29 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/mail_brief_widget_info" />
         </receiver>
+
+        <!-- Opens one email (web link, Outlook's own intent, or the Outlook app) -->
+        <activity
+            android:name=".ui.OpenMailActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
+        <!-- "Aplikasi Outlook" mode: reads mail notifications of Microsoft Outlook for Android -->
+        <service
+            android:name=".outlookapp.OutlookNotificationListener"
+            android:exported="true"
+            android:label="@string/listener_label"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.notification.default_filter_types"
+                android:value="conversations|alerting|silent" />
+        </service>
 
         <!-- Approval reminder notification actions (Snooze / Done) -->
         <receiver

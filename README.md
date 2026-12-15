@@ -46,6 +46,14 @@ Once the app is installed, long-press the Home screen, choose **Widgets → Mail
 
 ---
 
+## 1b. Connection mode without IT: "Aplikasi Outlook"
+In **Akun Outlook → Sumber email**, choose **Aplikasi Outlook** to read mail through the Microsoft Outlook for Android app that is already signed in on the phone. No Azure registration is needed.
+1. Install Microsoft Outlook and sign in with the work account.
+2. Tap **Beri akses notifikasi** and turn on MailBrief. On Android 13+ an APK installed from a browser shows "Restricted setting": open **App info → ⋮ → Allow restricted settings**, then try again.
+3. In Outlook: **Settings → Notifications → Email → All** (or Focused and Other) so every email is captured.
+
+What this mode cannot do: it only sees mail that produces a notification (sender name, subject, first lines); job titles and the org chart are unavailable, so priority uses the VIP list (names or emails), approval and urgency words; approvals do not auto-close. If Intune hides notification content, MailBrief can only count new mail. MailBrief stores only Outlook's notifications; other apps' notifications are ignored.
+
 ## 2. How priority works
 
 `score = relationship + job seniority + request signals − noise`

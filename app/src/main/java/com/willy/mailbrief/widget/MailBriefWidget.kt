@@ -43,6 +43,7 @@ import com.willy.mailbrief.data.MailItem
 import com.willy.mailbrief.data.Priority
 import com.willy.mailbrief.sync.SyncScheduler
 import com.willy.mailbrief.ui.MainActivity
+import com.willy.mailbrief.ui.OpenMailActivity
 import com.willy.mailbrief.widget.WidgetTheme as W
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -236,7 +237,7 @@ class MailBriefWidget : GlanceAppWidget() {
     /** One email row: priority bar, sender (+title), time, subject, one-line summary, approval tag. */
     @Composable
     private fun MailLine(m: MailItem, maxLines: Int, showSummary: Boolean) {
-        val open = actionStartActivity(Intent(Intent.ACTION_VIEW, Uri.parse(m.webLink)))
+        val open = actionStartActivity(OpenMailActivity.intent(LocalContext.current, m.id, m.webLink))
         Row(
             GlanceModifier.fillMaxWidth().cornerRadius(14.dp).background(W.card).padding(horizontal = 10.dp, vertical = 8.dp).clickable(open),
             verticalAlignment = Alignment.CenterVertically,

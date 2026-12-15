@@ -21,6 +21,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.willy.mailbrief.auth.AuthConfig
 import com.willy.mailbrief.auth.AuthStatus
+import com.willy.mailbrief.data.MailSource
+import com.willy.mailbrief.outlookapp.OutlookApp
+import android.content.Intent
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.LifecycleResumeEffect
 
 /**
  * "Akun Outlook" menu:
@@ -29,67 +34,177 @@ import com.willy.mailbrief.auth.AuthStatus
  */
 @Composable
 fun AccountSection(vm: MainViewModel, activity: Activity) {
+    val s by vm.settings.collectAsState()
     val a by vm.auth.collectAsState()
-    val configured = a.status !is AuthStatus.NotConfigured
-    val signedIn = a.status is AuthStatus.SignedIn
-    var editing by remember(configured) { mutableStateOf(!configured) }
+    val app by vm.outlookApp.collectAsState()
+    val appMode = s.mailSource == MailSource.OUTLOOK_APP
 
-    val subtitle = when (val s = a.status) {
-        AuthStatus.NotConfigured -> "Langkah 1 dari 2: konfigurasi Azure"
-        AuthStatus.SignedOut -> "Langkah 2 dari 2: masuk ke Outlook"
-        is AuthStatus.SignedIn -> "Terhubung · ${s.username}"
+    // Re-check notification access etc. whenever the user returns from system settings.
+    LifecycleResumeEffect(Unit) {
+        vm.refreshOutlookApp()
+        onPauseOrDispose { }
+    }
+
+    val subtitle = if (appMode) {
+        when {
+            !app.installed -> "Aplikasi Outlook: belum terpasang"
+            !app.access -> "Aplikasi Outlook: izinkan akses notifikasi"
+            else -> "Terhubung lewat aplikasi Outlook"
+        }
+    } else when (val st = a.status) {
+        AuthStatus.NotConfigured -> "Microsoft 365 · langkah 1 dari 2: konfigurasi Azure"
+        AuthStatus.SignedOut -> "Microsoft 365 · langkah 2 dari 2: masuk"
+        is AuthStatus.SignedIn -> "Microsoft 365 · ${st.username}"
     }
 
     Section(Icons.Outlined.ManageAccounts, "Akun Outlook", subtitle) {
-        if (a.busy) LinearProgressIndicator(Modifier.fillMaxWidth().padding(bottom = 8.dp))
-        a.error?.let { ErrorBox(it) }
-
-        // ---------------- Signed in: profile + access status
-        if (signedIn) {
-            ProfileCard(a)
-            Spacer(Modifier.height(10.dp))
-            AccessRow("Membaca email (Mail.Read)", true, null)
-            AccessRow(
-                "Jabatan dan struktur organisasi (User.Read.All)", a.orgAccess == true,
-                if (a.orgAccess == true) null else "Tanpa akses ini prioritas hanya memakai tanda penting, approval, dan domain.",
-            )
-            a.testResult?.let {
-                Spacer(Modifier.height(8.dp))
-                Text(it, fontSize = 13.sp, color = MaterialTheme.colorScheme.primary)
-            }
-            Spacer(Modifier.height(12.dp))
-            FlowRowButtons {
-                OutlinedButton(onClick = vm::testConnection, enabled = !a.busy) { Text("Tes koneksi") }
-                if (a.orgAccess != true) OutlinedButton(onClick = { vm.requestOrgAccess(activity) }, enabled = !a.busy) { Text("Minta akses organisasi") }
-                TextButton(onClick = { vm.signIn(activity) }, enabled = !a.busy) { Text("Ganti akun") }
-                TextButton(onClick = vm::signOut, enabled = !a.busy) { Text("Keluar") }
+        Text("Sumber email", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+        Spacer(Modifier.height(6.dp))
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+            MailSource.entries.forEachIndexed { i, src ->
+                SegmentedButton(
+                    selected = s.mailSource == src,
+                    onClick = { if (s.mailSource != src) vm.setSource(src) },
+                    shape = SegmentedButtonDefaults.itemShape(i, MailSource.entries.size),
+                ) { Text(src.label, maxLines = 1) }
             }
         }
-
-        // ---------------- Configured, signed out: big sign-in button
-        if (configured && !signedIn) {
-            Text("Masuk dengan akun Microsoft 365 kantor. Bila perusahaan memakai Intune, login bisa diarahkan ke Microsoft Authenticator atau Company Portal.",
-                fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f))
-            Spacer(Modifier.height(10.dp))
-            Button(onClick = { vm.signIn(activity) }, enabled = !a.busy, modifier = Modifier.fillMaxWidth().height(48.dp)) {
-                Icon(Icons.Outlined.Login, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Masuk ke Outlook")
-            }
-        }
-
-        // ---------------- Azure configuration
+        Hint(
+            if (appMode) "Membaca email dari notifikasi aplikasi Microsoft Outlook di HP ini. Tidak perlu pendaftaran Azure oleh tim IT."
+            else "Terhubung langsung ke Microsoft 365 (Microsoft Graph). Fitur paling lengkap: jabatan pengirim, struktur organisasi, isi email penuh. Butuh pendaftaran aplikasi oleh tim IT."
+        )
         Spacer(Modifier.height(12.dp))
         HorizontalDivider()
-        Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("Konfigurasi Azure", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-                Text(if (configured) "Client ID ${a.clientId.take(8)}… · Tenant ${a.tenant.ifBlank { "semua akun kerja" }}" else "Belum diisi",
-                    fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f), maxLines = 1)
-            }
-            if (configured) TextButton(onClick = { editing = !editing }) { Text(if (editing) "Tutup" else "Ubah") }
-        }
-        if (editing) ConfigForm(vm, a, onSaved = { editing = false })
-        ItRegistration(vm)
+        Spacer(Modifier.height(10.dp))
+        if (appMode) OutlookAppSetup(vm, app) else GraphAccount(vm, a, activity)
     }
+}
+
+/** Setup checklist for the "Aplikasi Outlook" mode. */
+@Composable
+private fun OutlookAppSetup(vm: MainViewModel, app: OutlookAppUi) {
+    val ctx = LocalContext.current
+    fun open(intents: List<Intent>) { if (!OutlookApp.startFirst(ctx, intents)) vm.say("Halaman pengaturan tidak bisa dibuka di HP ini") }
+
+    Step(1, "Aplikasi Microsoft Outlook terpasang", app.installed) {
+        if (!app.installed) OutlinedButton(onClick = { open(OutlookApp.installIntents()) }) { Text("Pasang dari Play Store") }
+        else Hint("Pastikan sudah masuk dengan akun kantor di aplikasi Outlook.")
+    }
+    Step(2, "Izinkan MailBrief membaca notifikasi", app.access) {
+        if (!app.access) {
+            Button(onClick = { open(OutlookApp.accessSettingsIntents(ctx)) }) { Text("Beri akses notifikasi") }
+            Hint("Aktifkan \"MailBrief\" di halaman yang terbuka. Bila muncul \"Setelan terbatas\" (APK dipasang dari browser): buka Info aplikasi MailBrief → menu ⋮ di kanan atas → \"Izinkan setelan terbatas\", lalu ulangi.")
+            TextButton(onClick = { open(listOf(OutlookApp.appInfoIntent(ctx))) }) { Text("Buka Info aplikasi MailBrief") }
+        } else Hint("MailBrief hanya menyimpan notifikasi dari aplikasi Outlook. Notifikasi aplikasi lain diabaikan dan tidak disimpan.")
+    }
+    Step(3, "Notifikasi email di Outlook aktif", if (app.access) app.captured24h > 0 else null) {
+        OutlinedButton(onClick = { open(listOf(OutlookApp.outlookNotificationSettingsIntent())) }) { Text("Buka notifikasi Outlook") }
+        Hint("Di aplikasi Outlook: Pengaturan → Notifikasi → Email → pilih \"Semua\" atau \"Kotak masuk Prioritas dan Lainnya\" agar semua email tertangkap, bukan hanya Prioritas.")
+    }
+
+    if (app.hidden24h > 0) {
+        Spacer(Modifier.height(6.dp))
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color(0x1FB45309)).padding(12.dp),
+        ) {
+            Icon(Icons.Outlined.Shield, null, Modifier.size(18.dp), tint = Color(0xFFB45309))
+            Spacer(Modifier.width(8.dp))
+            Text("${app.hidden24h} notifikasi Outlook disembunyikan isinya oleh kebijakan perusahaan (Intune). MailBrief hanya bisa menghitungnya. Untuk ringkasan dan prioritas penuh, gunakan mode Microsoft 365.",
+                fontSize = 13.sp)
+        }
+    }
+
+    Spacer(Modifier.height(10.dp))
+    val last = app.lastCaptured?.let { java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date(it)) }
+    Text(
+        if (!app.access) "Belum terhubung"
+        else "${app.captured24h} email tertangkap dalam 24 jam · ${app.unread24h} belum dibaca" + (last?.let { " · terakhir $it" } ?: ""),
+        fontSize = 13.sp, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold,
+    )
+    if (app.accounts.isNotEmpty()) Text("Kotak surat: ${app.accounts.joinToString(", ")}", fontSize = 12.sp,
+        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f))
+    Spacer(Modifier.height(8.dp))
+    FlowRowButtons {
+        OutlinedButton(onClick = vm::testOutlookApp) { Text("Tes koneksi") }
+        TextButton(onClick = { if (!OutlookApp.open(ctx)) vm.say("Aplikasi Outlook tidak ditemukan") }) { Text("Buka Outlook") }
+    }
+    Hint("Keterbatasan mode ini: hanya email yang memunculkan notifikasi yang terbaca, sebatas subjek dan cuplikan awal. Jabatan pengirim tidak tersedia, jadi prioritas memakai daftar VIP (nama atau email), kata kunci approval, dan kata mendesak. Approval tidak tertutup otomatis; tandai \"Sudah selesai\" di pengingat.")
+}
+
+@Composable
+private fun Step(n: Int, title: String, done: Boolean?, content: @Composable ColumnScope.() -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.Top) {
+        Box(
+            Modifier.size(26.dp).clip(CircleShape)
+                .background(if (done == true) Color(0xFF1B8A5A) else MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (done == true) Icon(Icons.Outlined.Check, "Selesai", Modifier.size(16.dp), tint = Color.White)
+            else Text("$n", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
+        }
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 2.dp))
+            Spacer(Modifier.height(4.dp))
+            content()
+        }
+    }
+}
+
+/** Microsoft 365 (Graph) mode: Azure config, sign-in, profile, access status. */
+@Composable
+private fun GraphAccount(vm: MainViewModel, a: AuthUi, activity: Activity) {
+    val configured = a.status !is AuthStatus.NotConfigured
+    val signedIn = a.status is AuthStatus.SignedIn
+    var editing by remember(configured) { mutableStateOf(!configured) }
+    if (a.busy) LinearProgressIndicator(Modifier.fillMaxWidth().padding(bottom = 8.dp))
+    a.error?.let { ErrorBox(it) }
+
+    // ---------------- Signed in: profile + access status
+    if (signedIn) {
+        ProfileCard(a)
+        Spacer(Modifier.height(10.dp))
+        AccessRow("Membaca email (Mail.Read)", true, null)
+        AccessRow(
+            "Jabatan dan struktur organisasi (User.Read.All)", a.orgAccess == true,
+            if (a.orgAccess == true) null else "Tanpa akses ini prioritas hanya memakai tanda penting, approval, dan domain.",
+        )
+        a.testResult?.let {
+            Spacer(Modifier.height(8.dp))
+            Text(it, fontSize = 13.sp, color = MaterialTheme.colorScheme.primary)
+        }
+        Spacer(Modifier.height(12.dp))
+        FlowRowButtons {
+            OutlinedButton(onClick = vm::testConnection, enabled = !a.busy) { Text("Tes koneksi") }
+            if (a.orgAccess != true) OutlinedButton(onClick = { vm.requestOrgAccess(activity) }, enabled = !a.busy) { Text("Minta akses organisasi") }
+            TextButton(onClick = { vm.signIn(activity) }, enabled = !a.busy) { Text("Ganti akun") }
+            TextButton(onClick = vm::signOut, enabled = !a.busy) { Text("Keluar") }
+        }
+    }
+
+    // ---------------- Configured, signed out: big sign-in button
+    if (configured && !signedIn) {
+        Text("Masuk dengan akun Microsoft 365 kantor. Bila perusahaan memakai Intune, login bisa diarahkan ke Microsoft Authenticator atau Company Portal.",
+            fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f))
+        Spacer(Modifier.height(10.dp))
+        Button(onClick = { vm.signIn(activity) }, enabled = !a.busy, modifier = Modifier.fillMaxWidth().height(48.dp)) {
+            Icon(Icons.Outlined.Login, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Masuk ke Outlook")
+        }
+    }
+
+    // ---------------- Azure configuration
+    Spacer(Modifier.height(12.dp))
+    HorizontalDivider()
+    Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("Konfigurasi Azure", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+            Text(if (configured) "Client ID ${a.clientId.take(8)}… · Tenant ${a.tenant.ifBlank { "semua akun kerja" }}" else "Belum diisi",
+                fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f), maxLines = 1)
+        }
+        if (configured) TextButton(onClick = { editing = !editing }) { Text(if (editing) "Tutup" else "Ubah") }
+    }
+    if (editing) ConfigForm(vm, a, onSaved = { editing = false })
+    ItRegistration(vm)
 }
 
 @Composable

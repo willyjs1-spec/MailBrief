@@ -9,7 +9,10 @@ import com.willy.mailbrief.auth.AppSignature
 import com.willy.mailbrief.auth.AuthConfig
 import com.willy.mailbrief.auth.AuthStatus
 import com.willy.mailbrief.auth.friendlyAuthError
+import android.service.notification.NotificationListenerService
 import com.willy.mailbrief.data.Digest
+import com.willy.mailbrief.data.MailSource
+import com.willy.mailbrief.outlookapp.OutlookApp
 import com.willy.mailbrief.data.OrgContext
 import com.willy.mailbrief.data.PendingApproval
 import com.willy.mailbrief.data.Person
@@ -30,6 +33,17 @@ data class AuthUi(
     val busy: Boolean = false,
     val error: String? = null,
     val testResult: String? = null,
+)
+
+/** Status of the "Aplikasi Outlook" connection. */
+data class OutlookAppUi(
+    val installed: Boolean = false,
+    val access: Boolean = false,
+    val captured24h: Int = 0,
+    val unread24h: Int = 0,
+    val hidden24h: Int = 0,
+    val lastCaptured: Long? = null,
+    val accounts: List<String> = emptyList(),
 )
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
@@ -55,7 +69,49 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val redirectUri: String = runCatching { AppSignature.redirectUri(app) }.getOrDefault("-")
     val packageName: String = app.packageName
 
-    init { refreshAuth() }
+    private val _outlookApp = MutableStateFlow(OutlookAppUi())
+    val outlookApp: StateFlow<OutlookAppUi> = _outlookApp
+
+    init { refreshAuth(); refreshOutlookApp() }
+
+    // ------------------------------------------------------------------ Outlook for Android (notification mode)
+    fun refreshOutlookApp() = viewModelScope.launch {
+        val ctx = getApplication<Application>()
+        val since = System.currentTimeMillis() - 24 * 3600_000L
+        val list = sl.snapshots.captured().filter { it.postedAt >= since }
+        val access = OutlookApp.hasNotificationAccess(ctx)
+        _outlookApp.value = OutlookAppUi(
+            installed = OutlookApp.isInstalled(ctx),
+            access = access,
+            captured24h = list.size,
+            unread24h = list.count { !it.read },
+            hidden24h = list.count { it.hidden },
+            lastCaptured = list.maxOfOrNull { it.postedAt },
+            accounts = list.mapNotNull { it.account }.distinct(),
+        )
+        if (access) runCatching { NotificationListenerService.requestRebind(OutlookApp.listenerComponent(ctx)) }
+    }
+
+    fun setSource(source: MailSource) = viewModelScope.launch {
+        sl.settings.update { it.copy(mailSource = source) }
+        _message.value = "Sumber email: ${source.label}"
+        refreshOutlookApp()
+        syncNow()
+    }
+
+    fun testOutlookApp() = viewModelScope.launch {
+        refreshOutlookApp().join()
+        val a = _outlookApp.value
+        _message.value = when {
+            !a.installed -> "Aplikasi Microsoft Outlook belum terpasang"
+            !a.access -> "MailBrief belum diizinkan membaca notifikasi"
+            a.captured24h == 0 -> "Terhubung. Belum ada email Outlook dalam 24 jam — kirim email uji ke diri sendiri"
+            else -> "Terhubung: ${a.captured24h} email tertangkap dalam 24 jam"
+        }
+        if (a.access) syncNow()
+    }
+
+    fun say(text: String) { _message.value = text }
 
     // ------------------------------------------------------------------ Outlook account
     fun refreshAuth() = viewModelScope.launch {
