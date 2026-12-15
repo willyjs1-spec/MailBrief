@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">MailBrief</string>
+    <string name="widget_label">Ringkasan Outlook</string>
+    <string name="widget_description">Ringkasan email Outlook, prioritas berdasarkan jabatan, dan pengingat approval.</string>
+    <string name="channel_updates">Update email</string>
+    <string name="channel_approvals">Pengingat approval</string>
+</resources>

@@ -1,0 +1,16 @@
+{
+  "client_id": "YOUR_AZURE_APP_CLIENT_ID",
+  "authorization_user_agent": "DEFAULT",
+  "redirect_uri": "msauth://com.willy.mailbrief/SIGNATURE_HASH_URL_ENCODED",
+  "account_mode": "SINGLE",
+  "broker_redirect_uri_registered": true,
+  "authorities": [
+    {
+      "type": "AAD",
+      "audience": {
+        "type": "AzureADMyOrg",
+        "tenant_id": "YOUR_TENANT_ID"
+      }
+    }
+  ]
+}
