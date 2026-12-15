@@ -20,6 +20,16 @@ FAIL=0
   LIBS=$(unzip -l "$APK" | awk '{print $4}' | grep -E '^lib/.+\.so$' || true)
   if [ -z "$LIBS" ]; then echo "No native .so libraries: 16 KB page-size rule does not apply."; else echo "$LIBS"; fi
   echo
+  echo "== ELF segment alignment of 64-bit libraries (must be >= 16 KB) =="
+  TMP=$(mktemp -d); unzip -q -o "$APK" 'lib/*' -d "$TMP" 2>/dev/null || true
+  for so in $(find "$TMP/lib" -path '*64*' -name '*.so' 2>/dev/null); do
+    MIN=$(readelf -lW "$so" | awk '$1=="LOAD"{print $NF}' | sort -u | head -1)
+    ALIGN=$((MIN))
+    if [ "$ALIGN" -ge 16384 ]; then R=OK; else R=FAIL; FAIL=1; fi
+    echo "$R  ${so#$TMP/}  LOAD align=$MIN"
+  done
+  rm -rf "$TMP"
+  echo
   echo "== Zip alignment (4 bytes; 16 KB for any .so) =="
   if "$BT/zipalign" -c -P 16 -v 4 "$APK" | tail -1; then echo "alignment OK"; else echo "alignment FAILED"; FAIL=1; fi
   echo
