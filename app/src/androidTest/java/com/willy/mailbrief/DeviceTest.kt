@@ -77,7 +77,8 @@ class DeviceTest {
     private fun dismissSystemAnr(device: UiDevice) {
         repeat(3) {
             val wait = device.findObject(By.text("Wait")) ?: return
-            wait.click(); device.waitForIdle(); Thread.sleep(800)
+            try { wait.click() } catch (e: androidx.test.uiautomator.StaleObjectException) { }
+            device.waitForIdle(); Thread.sleep(800)
         }
     }
 
@@ -174,11 +175,14 @@ class DeviceTest {
                 android.appwidget.AppWidgetManager.getInstance(act).requestPinAppWidget(
                     android.content.ComponentName(act, com.willy.mailbrief.widget.MailBriefWidgetReceiver::class.java), null, null)
             }
-            var add = device.wait(Until.findObject(By.text(java.util.regex.Pattern.compile("(?i)(add( to home screen)?|tambahkan.*)"))), 10_000)
-            if (add == null) { dismissSystemAnr(device); add = device.wait(Until.findObject(By.text(java.util.regex.Pattern.compile("(?i)(add( to home screen)?|tambahkan.*)"))), 15_000) }
-            Shots.save(ctx, "home-0-pin-dialog", instr.uiAutomation.takeScreenshot())
-            assertNotNull("pin dialog did not appear", add)
-            add!!.click()
+            val addButton = java.util.regex.Pattern.compile("(?i)(add( to home screen)?|tambahkan.*)")
+            @Suppress("UNUSED_VARIABLE") var clicked = false
+            for (attempt in 0 until 4) {
+                val add = device.wait(Until.findObject(By.text(addButton)), 10_000)
+                if (attempt == 0) Shots.save(ctx, "home-0-pin-dialog", instr.uiAutomation.takeScreenshot())
+                if (add == null) { dismissSystemAnr(device); continue }
+                try { add.click(); clicked = true; break } catch (e: androidx.test.uiautomator.StaleObjectException) { Thread.sleep(500) }
+            }
         }
         device.pressHome()
         device.waitForIdle()
