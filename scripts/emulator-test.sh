@@ -12,6 +12,16 @@ sleep 60
 adb shell input keyevent 82
 adb logcat -c
 
+# 0) Install the APK exactly as a user would (sideload), then open it from the launcher
+APK=app/build/outputs/apk/debug/app-debug.apk
+adb install "$APK" 2>&1 | tee "$OUT/install.txt"
+grep -q "^Success" "$OUT/install.txt"; INSTALL_EXIT=$?
+adb shell dumpsys package $PKG | grep -E "versionName|targetSdk|minSdk|signatures" >> "$OUT/install.txt" || true
+adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+sleep 8
+FIRST_PID=$(adb shell pidof $PKG | tr -d '\r')
+adb exec-out screencap -p > "$OUT/shots/first-launch-after-install.png"
+
 # 1) Instrumented tests (keep the app installed so the smoke test can reuse it)
 gradle :app:connectedDebugAndroidTest -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true --stacktrace 2>&1 | tee "$OUT/connected-test.log"
 TEST_EXIT=${PIPESTATUS[0]}
@@ -31,10 +41,12 @@ grep -n -A 25 "FATAL EXCEPTION" "$OUT/logcat.txt" | grep -v "^--$" > "$OUT/crash
 grep -E "E AndroidRuntime|ANR in $PKG" "$OUT/logcat.txt" >> "$OUT/crashes.txt" || true
 
 {
+  echo "user_install_exit=$INSTALL_EXIT"
+  echo "first_launch_pid=${FIRST_PID:-none}"
   echo "instrumented_tests_exit=$TEST_EXIT"
   echo "cold_start_pid=${PID:-none}"
   echo "crash_lines=$(wc -l < "$OUT/crashes.txt")"
   echo "android=$(adb shell getprop ro.build.version.release | tr -d '\r') sdk=$(adb shell getprop ro.build.version.sdk | tr -d '\r')"
 } | tee "$OUT/summary.txt"
 
-[ "$TEST_EXIT" -eq 0 ] && [ -n "${PID:-}" ] && [ ! -s "$OUT/crashes.txt" ]
+[ "$INSTALL_EXIT" -eq 0 ] && [ -n "${FIRST_PID:-}" ] && [ "$TEST_EXIT" -eq 0 ] && [ -n "${PID:-}" ] && [ ! -s "$OUT/crashes.txt" ]

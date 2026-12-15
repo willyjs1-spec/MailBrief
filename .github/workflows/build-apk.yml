@@ -8,106 +8,112 @@ on:
 permissions:
   contents: write
 
+env:
+  KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+  KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+  KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+  AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+  AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+
 jobs:
+  # 1) Build + unit tests + static APK checks
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 50
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: '17'
-
+        with: { distribution: temurin, java-version: '17' }
       - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.11.1'
-
-      # Signing key: from secrets if present (recommended), otherwise a temporary one.
-      - name: Prepare signing key
-        env:
-          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+        with: { gradle-version: '8.11.1' }
+      - name: Signing key and Azure config
         run: |
-          ALIAS="${KEY_ALIAS:-mailbrief}"
-          if [ -n "$KEYSTORE_BASE64" ]; then
-            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/mailbrief.jks"
-            PASS="$KEYSTORE_PASSWORD"
-          else
-            # Fixed development key committed in the repo: the signature hash stays the same on every build.
-            cp keystore/mailbrief-dev.jks "$RUNNER_TEMP/mailbrief.jks"
-            PASS="mailbrief-dev"; ALIAS="mailbrief"
-          fi
-          echo "::add-mask::$PASS"
-          HASH=$(keytool -exportcert -alias "$ALIAS" -keystore "$RUNNER_TEMP/mailbrief.jks" -storepass "$PASS" | openssl sha1 -binary | openssl base64)
-          {
-            echo "MAILBRIEF_KEYSTORE=$RUNNER_TEMP/mailbrief.jks"
-            echo "MAILBRIEF_KEYSTORE_PASSWORD=$PASS"
-            echo "MAILBRIEF_KEY_ALIAS=$ALIAS"
-            echo "SIG_HASH=$HASH"
-          } >> "$GITHUB_ENV"
-          echo "### Signature hash to register in Azure (Android platform): \`$HASH\`" >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Fill Azure / MSAL config
-        env:
-          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
-          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
-        run: |
-          ENC=$(python3 -c "import os,urllib.parse;print(urllib.parse.quote(os.environ['SIG_HASH'],safe=''))")
-          sed -i "s#YOUR_AZURE_APP_CLIENT_ID#${AZURE_CLIENT_ID:-YOUR_AZURE_APP_CLIENT_ID}#; s#YOUR_TENANT_ID#${AZURE_TENANT_ID:-YOUR_TENANT_ID}#; s#SIGNATURE_HASH_URL_ENCODED#$ENC#" app/src/main/res/raw/auth_config.json
-          if [ -z "$AZURE_CLIENT_ID" ]; then echo "AZURE_CLIENT_ID not set: Client ID and Tenant are entered in the app (Akun Outlook menu)."; fi
-
+          bash scripts/prepare-build.sh
+          grep '^SIG_HASH=' "$GITHUB_ENV" | cut -d= -f2- > sig-hash.txt
       - name: Unit tests (priority, approval, summary logic)
         run: gradle :app:testDebugUnitTest --stacktrace
-
       - name: Build APK
         run: gradle :app:assembleDebug --stacktrace
+      - name: Check APK (signature, SDK levels, 16 KB alignment)
+        run: bash scripts/check-apk.sh app/build/outputs/apk/debug/app-debug.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MailBrief-apk
+          path: |
+            app/build/outputs/apk/debug/app-debug.apk
+            apk-check.txt
+            sig-hash.txt
+          if-no-files-found: error
 
+  # 2) Install and run on real Android system images: latest (17), 16 and 14
+  device-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: android-17, api: '37.0' }
+          - { name: android-16, api: '36' }
+          - { name: android-14, api: '34' }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.11.1' }
+      - name: Signing key and Azure config
+        run: bash scripts/prepare-build.sh
+      - name: Build APK
+        run: gradle :app:assembleDebug --stacktrace
       - name: Enable KVM for the emulator
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-
-      - name: Test on Android 14 emulator
+      - name: Install and test on ${{ matrix.name }}
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 34
+          api-level: ${{ matrix.api }}
           target: google_apis
           arch: x86_64
           profile: pixel_6
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: bash scripts/emulator-test.sh
-
-      - name: Publish screenshots and logs to the ci-results branch
+      - name: Publish screenshots and logs (branch ci-results-${{ matrix.name }})
         if: always()
         run: |
           mkdir -p ci-results
-          cp -r app/build/reports/tests ci-results/unit-test-report 2>/dev/null || true
           cd ci-results
-          git init -q && git checkout -q -b ci-results
+          git init -q && git checkout -q -b "ci-results-${{ matrix.name }}"
           git add -A
-          git -c user.name="ci" -c user.email="ci@users.noreply.github.com" commit -qm "CI results for run ${{ github.run_number }}" || exit 0
-          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" ci-results
+          git -c user.name="ci" -c user.email="ci@users.noreply.github.com" commit -qm "CI results ${{ matrix.name }} run ${{ github.run_number }}" || exit 0
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" "ci-results-${{ matrix.name }}"
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: MailBrief-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
-
+  # 3) Publish the APK only when every device passed
+  release:
+    needs: [build, device-test]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: MailBrief-apk }
       - name: Rename APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk "MailBrief-build-${{ github.run_number }}.apk"
-
-      # Publishes the APK on the repository's Releases page, so it can be downloaded straight to the phone.
+        run: |
+          find . -name app-debug.apk -exec cp {} "MailBrief-build-${{ github.run_number }}.apk" \;
+          echo "SIG_HASH=$(find . -name sig-hash.txt -exec cat {} \;)" >> "$GITHUB_ENV"
+          echo "CHECK_SUMMARY<<EOF" >> "$GITHUB_ENV"; grep -E "^package:|targetSdkVersion|Verifies|v2 scheme|v3 scheme|No native|alignment" $(find . -name apk-check.txt) >> "$GITHUB_ENV"; echo "EOF" >> "$GITHUB_ENV"
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}
           name: MailBrief build ${{ github.run_number }}
           prerelease: true
           body: |
+            Tested: installed and run on Android 17 (API 37), Android 16 (API 36) and Android 14 (API 34) emulators.
+
             Signature hash for Azure (Android platform): `${{ env.SIG_HASH }}`
+
+            ```
+            ${{ env.CHECK_SUMMARY }}
+            ```
           files: MailBrief-build-${{ github.run_number }}.apk
