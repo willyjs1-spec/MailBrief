@@ -1,0 +1,5 @@
+Performing Streamed Install
+Success
+    versionCode=1 minSdk=26 targetSdk=36
+    versionName=1.0.0
+    signatures=PackageSignatures{547eb3 version:2, signatures:[8957cd87], past signatures:[]}
