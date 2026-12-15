@@ -5,6 +5,9 @@ on:
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -12,7 +15,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
@@ -66,3 +69,16 @@ jobs:
           name: MailBrief-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+
+      - name: Rename APK
+        run: cp app/build/outputs/apk/debug/app-debug.apk "MailBrief-build-${{ github.run_number }}.apk"
+
+      # Publishes the APK on the repository's Releases page, so it can be downloaded straight to the phone.
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: MailBrief build ${{ github.run_number }}
+          prerelease: true
+          body: |
+            Signature hash for Azure (Android platform): `${{ env.SIG_HASH }}`
+          files: MailBrief-build-${{ github.run_number }}.apk
