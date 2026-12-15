@@ -146,18 +146,21 @@ class DeviceTest {
     /** Places the real widget on the launcher's Home screen (pin request + "Add") and takes a screenshot. */
     @Test
     fun widgetOnRealHomeScreen() {
-        runBlocking {
-            val store = ServiceLocator.get(ctx).snapshots
-            store.saveDigest(FakeData.digest())
-            store.saveApprovals(FakeData.digest().items.filter { it.isApproval }.map {
-                PendingApproval(it.id, it.conversationId, it.subject, it.fromName, it.webLink, it.receivedAt)
-            })
-        }
         val awm = android.appwidget.AppWidgetManager.getInstance(ctx)
         org.junit.Assume.assumeTrue("launcher cannot pin widgets", awm.isRequestPinAppWidgetSupported)
         val device = UiDevice.getInstance(instr)
         ActivityScenario.launch(MainActivity::class.java).use { sc ->
             device.wait(Until.hasObject(By.textContains("Akun Outlook")), 15_000)
+            // Stop scheduled syncs (no Outlook account on the emulator) so they cannot overwrite the sample data.
+            androidx.work.WorkManager.getInstance(ctx).cancelAllWork().result.get()
+            Thread.sleep(1_500)
+            runBlocking {
+                val store = ServiceLocator.get(ctx).snapshots
+                store.saveDigest(FakeData.digest())
+                store.saveApprovals(FakeData.digest().items.filter { it.isApproval }.map {
+                    PendingApproval(it.id, it.conversationId, it.subject, it.fromName, it.webLink, it.receivedAt)
+                })
+            }
             sc.onActivity { act ->
                 android.appwidget.AppWidgetManager.getInstance(act).requestPinAppWidget(
                     android.content.ComponentName(act, com.willy.mailbrief.widget.MailBriefWidgetReceiver::class.java), null, null)
