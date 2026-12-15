@@ -104,7 +104,7 @@ fun SettingsScreen(vm: MainViewModel, activity: Activity) {
                     Spacer(Modifier.height(4.dp))
                     Text(
                         if (account == null) "Hubungkan Outlook" else "${digest.unread} belum dibaca",
-                        color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold,
+                        color = Color.White, fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold,
                     )
                     Text(account ?: "Lengkapi menu Akun Outlook di bawah untuk mulai", color = Color(0xFFB9C6DE), fontSize = 13.sp)
                     if (digest.headline.isNotBlank()) {
@@ -160,10 +160,10 @@ fun SettingsScreen(vm: MainViewModel, activity: Activity) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(
                             value = custom, onValueChange = { custom = it.filter(Char::isDigit).take(3) },
-                            modifier = Modifier.width(96.dp), singleLine = true,
+                            modifier = Modifier.width(88.dp), singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         )
-                        SingleChoiceSegmentedButtonRow {
+                        SingleChoiceSegmentedButtonRow(Modifier.weight(1f)) {
                             IntervalUnit.entries.forEachIndexed { i, u ->
                                 SegmentedButton(
                                     selected = s.intervalUnit == u,
@@ -172,10 +172,11 @@ fun SettingsScreen(vm: MainViewModel, activity: Activity) {
                                 ) { Text(u.label) }
                             }
                         }
-                        TextButton(onClick = {
-                            custom.toIntOrNull()?.takeIf { it > 0 }?.let { v -> vm.update { it.copy(intervalValue = v) } }
-                        }) { Text("Simpan") }
                     }
+                    OutlinedButton(
+                        onClick = { custom.toIntOrNull()?.takeIf { it > 0 }?.let { v -> vm.update { it.copy(intervalValue = v) } } },
+                        modifier = Modifier.padding(top = 8.dp),
+                    ) { Text("Simpan interval") }
                     Hint("Minimal 5 menit. Android bisa menunda jadwal saat mode hemat baterai aktif.")
                     Text("Rentang ringkasan", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 8.dp))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -203,7 +204,7 @@ fun SettingsScreen(vm: MainViewModel, activity: Activity) {
                     }
                     ToggleRow("Hanya untuk prioritas tinggi", s.soundOnlyHighPriority, enabled = s.soundEnabled) { v -> vm.update { it.copy(soundOnlyHighPriority = v) } }
                     ToggleRow("Jam tenang ${hh(s.quietStartHour)}–${hh(s.quietEndHour)}", s.quietHoursEnabled, enabled = s.soundEnabled) { v -> vm.update { it.copy(quietHoursEnabled = v) } }
-                    if (s.quietHoursEnabled && s.soundEnabled) Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    if (s.quietHoursEnabled && s.soundEnabled) Column {
                         HourStepper("Mulai", s.quietStartHour) { h -> vm.update { it.copy(quietStartHour = h) } }
                         HourStepper("Selesai", s.quietEndHour) { h -> vm.update { it.copy(quietEndHour = h) } }
                     }
@@ -226,7 +227,7 @@ fun SettingsScreen(vm: MainViewModel, activity: Activity) {
                     Text("Pengirim VIP", style = MaterialTheme.typography.labelLarge)
                     var vip by remember { mutableStateOf("") }
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        OutlinedTextField(vip, { vip = it.trim() }, Modifier.weight(1f), placeholder = { Text("nama@perusahaan.com") }, singleLine = true,
+                        OutlinedTextField(vip, { vip = it.trim() }, Modifier.weight(1f), placeholder = { Text("nama@kantor.com") }, singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email))
                         TextButton(onClick = {
                             if ('@' in vip) { val e = vip.lowercase(); vm.update { it.copy(vipEmails = it.vipEmails + e) }; vip = "" }
@@ -316,7 +317,7 @@ private fun ToggleRow(text: String, checked: Boolean, enabled: Boolean = true, o
 @Composable
 private fun HourStepper(label: String, hour: Int, onChange: (Int) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(label, fontSize = 13.sp)
+        Text(label, fontSize = 13.sp, modifier = Modifier.width(64.dp))
         IconButton(onClick = { onChange((hour + 23) % 24) }) { Icon(Icons.Outlined.Remove, "Kurangi jam $label") }
         Text(hh(hour), fontWeight = FontWeight.SemiBold)
         IconButton(onClick = { onChange((hour + 1) % 24) }) { Icon(Icons.Outlined.Add, "Tambah jam $label") }

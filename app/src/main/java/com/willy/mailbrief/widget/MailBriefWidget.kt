@@ -102,12 +102,8 @@ class MailBriefWidget : GlanceAppWidget() {
 
     @Composable
     private fun Small(d: Digest, appr: Int) {
-        Column(GlanceModifier.fillMaxSize().padding(12.dp)) {
-            HeroTile(d, appr, GlanceModifier.fillMaxWidth().defaultWeight(), compact = true)
-            Spacer(GlanceModifier.height(8.dp))
-            val top = d.items.firstOrNull { it.priority == Priority.HIGH } ?: d.items.firstOrNull()
-            if (top != null) MailLine(top, maxLines = 1, showSummary = false)
-            else Label("Inbox tenang", W.soft, 13.sp)
+        Box(GlanceModifier.fillMaxSize().padding(10.dp)) {
+            HeroTile(d, appr, GlanceModifier.fillMaxSize(), compact = true)
         }
     }
 
@@ -129,7 +125,7 @@ class MailBriefWidget : GlanceAppWidget() {
         Column(GlanceModifier.fillMaxSize().padding(12.dp)) {
             Header(showTitle = true, d)
             Spacer(GlanceModifier.height(8.dp))
-            HeroTile(d, appr, GlanceModifier.fillMaxWidth().height(108.dp), compact = true)
+            HeroTile(d, appr, GlanceModifier.fillMaxWidth().height(128.dp), compact = true)
             Spacer(GlanceModifier.height(10.dp))
             MailList(d, GlanceModifier.defaultWeight(), showSummary = true)
         }
@@ -156,7 +152,7 @@ class MailBriefWidget : GlanceAppWidget() {
             if (showTitle) {
                 Image(ImageProvider(R.drawable.ic_notify), null, GlanceModifier.size(16.dp), colorFilter = ColorFilter.tint(W.accent))
                 Spacer(GlanceModifier.width(6.dp))
-                Label("Ringkasan Outlook", W.ink, 13.sp, bold = true, modifier = GlanceModifier.defaultWeight())
+                Label(if (LocalSize.current.width < 250.dp) "Outlook" else "Ringkasan Outlook", W.ink, 13.sp, bold = true, maxLines = 1, modifier = GlanceModifier.defaultWeight())
             } else {
                 Label(if (d.items.isEmpty()) "Belum ada email" else "Teratas", W.soft, 12.sp, bold = true, modifier = GlanceModifier.defaultWeight())
             }
@@ -252,7 +248,7 @@ class MailBriefWidget : GlanceAppWidget() {
                     Label(m.fromName, W.ink, 13.sp, bold = !m.isRead, maxLines = 1, modifier = GlanceModifier.defaultWeight())
                     if (m.isApproval) {
                         Spacer(GlanceModifier.width(4.dp))
-                        Label("APPROVAL", W.approval, 10.sp, bold = true)
+                        Image(ImageProvider(R.drawable.ic_approval), "Butuh approval", GlanceModifier.size(13.dp), colorFilter = ColorFilter.tint(W.approval))
                     }
                     Spacer(GlanceModifier.width(6.dp))
                     Label(ago(m.receivedAt), W.soft, 11.sp)

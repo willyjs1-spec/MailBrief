@@ -143,6 +143,32 @@ class DeviceTest {
         return out!!
     }
 
+    /** Places the real widget on the launcher's Home screen (pin request + "Add") and takes a screenshot. */
+    @Test
+    fun widgetOnRealHomeScreen() {
+        runBlocking { ServiceLocator.get(ctx).snapshots.saveDigest(FakeData.digest()) }
+        val awm = android.appwidget.AppWidgetManager.getInstance(ctx)
+        org.junit.Assume.assumeTrue("launcher cannot pin widgets", awm.isRequestPinAppWidgetSupported)
+        val device = UiDevice.getInstance(instr)
+        ActivityScenario.launch(MainActivity::class.java).use { sc ->
+            device.wait(Until.hasObject(By.textContains("Akun Outlook")), 15_000)
+            sc.onActivity { act ->
+                android.appwidget.AppWidgetManager.getInstance(act).requestPinAppWidget(
+                    android.content.ComponentName(act, com.willy.mailbrief.widget.MailBriefWidgetReceiver::class.java), null, null)
+            }
+            val add = device.wait(Until.findObject(By.text(java.util.regex.Pattern.compile("(?i)(add( to home screen)?|tambahkan.*)"))), 10_000)
+            Shots.save(ctx, "home-0-pin-dialog", instr.uiAutomation.takeScreenshot())
+            assertNotNull("pin dialog did not appear", add)
+            add!!.click()
+        }
+        device.pressHome()
+        Thread.sleep(6_000) // let the widget session render
+        device.waitForIdle()
+        Shots.save(ctx, "home-1-widget", instr.uiAutomation.takeScreenshot())
+        val ids = awm.getAppWidgetIds(android.content.ComponentName(ctx, com.willy.mailbrief.widget.MailBriefWidgetReceiver::class.java))
+        assertTrue("widget not placed on the Home screen", ids.isNotEmpty())
+    }
+
     /** Opens the app, checks the Outlook account menu, and takes screenshots while scrolling. */
     @Test
     fun appLaunchesAndShowsAccountMenu() {
