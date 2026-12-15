@@ -1,0 +1,7 @@
+user_install_exit=0
+first_launch_pid=4192
+instrumented_tests_exit=0
+cold_start_pid=5345
+crash_lines=0
+greenmail_reachable_from_host=yes
+android=16 sdk=36
