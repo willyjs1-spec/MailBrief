@@ -73,7 +73,8 @@ fun SettingsScreen(vm: MainViewModel, activity: Activity) {
     val s by vm.settings.collectAsState()
     val digest by vm.digest.collectAsState()
     val approvals by vm.approvals.collectAsState()
-    val account by vm.account.collectAsState()
+    val auth by vm.auth.collectAsState()
+    val account = (auth.status as? com.willy.mailbrief.auth.AuthStatus.SignedIn)?.username
     val org by vm.org.collectAsState()
     val msg by vm.message.collectAsState()
     val hasKey by vm.hasApiKey.collectAsState()
@@ -105,25 +106,23 @@ fun SettingsScreen(vm: MainViewModel, activity: Activity) {
                         if (account == null) "Hubungkan Outlook" else "${digest.unread} belum dibaca",
                         color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold,
                     )
-                    Text(account ?: "Masuk dengan akun Microsoft 365 kantor", color = Color(0xFFB9C6DE), fontSize = 13.sp)
+                    Text(account ?: "Lengkapi menu Akun Outlook di bawah untuk mulai", color = Color(0xFFB9C6DE), fontSize = 13.sp)
                     if (digest.headline.isNotBlank()) {
                         Spacer(Modifier.height(12.dp))
                         Text(digest.headline, color = Color.White, fontSize = 15.sp)
                         digest.bullets.forEach { Text("• $it", color = Color(0xFFDCE3F0), fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp)) }
                     }
-                    Spacer(Modifier.height(16.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (account == null) {
-                            Button(onClick = { vm.signIn(activity) }, colors = ButtonDefaults.buttonColors(containerColor = Magenta)) { Text("Masuk ke Outlook") }
-                        } else {
-                            Button(onClick = vm::syncNow, colors = ButtonDefaults.buttonColors(containerColor = Magenta)) {
-                                Icon(Icons.Outlined.Sync, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Sinkron sekarang")
-                            }
-                            OutlinedButton(onClick = vm::signOut) { Text("Keluar", color = Color.White) }
+                    if (account != null) {
+                        Spacer(Modifier.height(16.dp))
+                        Button(onClick = vm::syncNow, colors = ButtonDefaults.buttonColors(containerColor = Magenta)) {
+                            Icon(Icons.Outlined.Sync, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Sinkron sekarang")
                         }
                     }
                 }
             }
+
+            // ---------- 1. Outlook connector: sign-in menu
+            item { AccountSection(vm, activity) }
 
             // ---------- Pending approvals
             if (approvals.isNotEmpty()) item {
@@ -284,7 +283,7 @@ fun SettingsScreen(vm: MainViewModel, activity: Activity) {
 
 // ------------------------------------------------------------------ small components
 @Composable
-private fun Section(icon: ImageVector, title: String, subtitle: String, content: @Composable ColumnScope.() -> Unit) {
+internal fun Section(icon: ImageVector, title: String, subtitle: String, content: @Composable ColumnScope.() -> Unit) {
     Card(
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
@@ -325,7 +324,7 @@ private fun HourStepper(label: String, hour: Int, onChange: (Int) -> Unit) {
 }
 
 @Composable
-private fun Hint(text: String) =
+internal fun Hint(text: String) =
     Text(text, fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f), modifier = Modifier.padding(top = 4.dp))
 
 private fun hh(h: Int) = "%02d:00".format(h)

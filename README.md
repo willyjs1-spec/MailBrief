@@ -29,9 +29,14 @@ A native Android app (Kotlin, Jetpack Compose + Glance) that puts an executive s
    **`User.Read.All` needs admin consent.** The app uses it to read the sender's job title and the manager chain. Without it, priority falls back to importance, approval and domain only.
 4. Copy the **Application (client) ID** and the **Directory (tenant) ID**.
 
-### b. Fill in the placeholders
-- `app/src/main/res/raw/auth_config.json`: set `client_id` and `tenant_id`, and put the **URL-encoded** signature hash in `redirect_uri`.
-- `app/src/main/AndroidManifest.xml`: replace `SIGNATURE_HASH` in `BrowserTabActivity` with the **plain**, not URL-encoded, hash.
+### b. Enter the values in the app (no rebuild needed)
+Open the app and go to **Akun Outlook**:
+1. **Data untuk tim IT** shows the package name, the signature hash and the redirect URI of this APK. **Salin permintaan untuk tim IT** copies a ready-to-send registration request.
+2. When IT sends back the IDs, open **Konfigurasi Azure** and enter the **Application (client) ID** and the **Directory (tenant) ID** or company domain.
+3. Tap **Masuk ke Outlook**. After you sign in, the menu shows your profile, which access is active, a **Tes koneksi** button, and **Minta akses organisasi** (User.Read.All) if admin consent is still pending.
+
+APKs built by GitHub Actions are signed with the fixed development key `keystore/mailbrief-dev.jks`, so the signature hash stays the same on every build: `xXekHwm4/F96v50FFtbE2pWly+M=`.
+For production, add the `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD` and `KEY_ALIAS` secrets with a private key, then register the new hash. Optional `AZURE_CLIENT_ID` and `AZURE_TENANT_ID` secrets pre-fill the configuration.
 
 ### c. Build
 Open the folder in Android Studio (Ladybug or newer, JDK 17). Let Gradle sync, then run the app on a phone with **Android 8.0 or later**.

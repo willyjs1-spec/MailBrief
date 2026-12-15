@@ -36,10 +36,9 @@ jobs:
             echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/mailbrief.jks"
             PASS="$KEYSTORE_PASSWORD"
           else
-            PASS="temporary-$GITHUB_RUN_ID"
-            keytool -genkeypair -keystore "$RUNNER_TEMP/mailbrief.jks" -alias "$ALIAS" -keyalg RSA -keysize 2048 \
-              -validity 10000 -storepass "$PASS" -keypass "$PASS" -dname "CN=MailBrief"
-            echo "::warning::No KEYSTORE_BASE64 secret: a temporary key was used. The APK installs, but Outlook sign-in needs a fixed key registered in Azure."
+            # Fixed development key committed in the repo: the signature hash stays the same on every build.
+            cp keystore/mailbrief-dev.jks "$RUNNER_TEMP/mailbrief.jks"
+            PASS="mailbrief-dev"; ALIAS="mailbrief"
           fi
           echo "::add-mask::$PASS"
           HASH=$(keytool -exportcert -alias "$ALIAS" -keystore "$RUNNER_TEMP/mailbrief.jks" -storepass "$PASS" | openssl sha1 -binary | openssl base64)
@@ -58,8 +57,7 @@ jobs:
         run: |
           ENC=$(python3 -c "import os,urllib.parse;print(urllib.parse.quote(os.environ['SIG_HASH'],safe=''))")
           sed -i "s#YOUR_AZURE_APP_CLIENT_ID#${AZURE_CLIENT_ID:-YOUR_AZURE_APP_CLIENT_ID}#; s#YOUR_TENANT_ID#${AZURE_TENANT_ID:-YOUR_TENANT_ID}#; s#SIGNATURE_HASH_URL_ENCODED#$ENC#" app/src/main/res/raw/auth_config.json
-          sed -i "s#/SIGNATURE_HASH\"#/$SIG_HASH\"#" app/src/main/AndroidManifest.xml
-          if [ -z "$AZURE_CLIENT_ID" ]; then echo "::warning::AZURE_CLIENT_ID secret not set: the app will install but cannot sign in to Outlook."; fi
+          if [ -z "$AZURE_CLIENT_ID" ]; then echo "AZURE_CLIENT_ID not set: Client ID and Tenant are entered in the app (Akun Outlook menu)."; fi
 
       - name: Build APK
         run: gradle :app:assembleDebug --stacktrace

@@ -23,7 +23,7 @@
             </intent-filter>
         </activity>
 
-        <!-- Microsoft sign-in redirect. Replace SIGNATURE_HASH with your app's signature hash (see README). -->
+        <!-- Microsoft sign-in redirect (msauth://package/<signature hash>). No path filter, so it matches the hash of whichever key signed this APK. -->
         <activity
             android:name="com.microsoft.identity.client.BrowserTabActivity"
             android:exported="true">
@@ -33,7 +33,6 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data
                     android:host="com.willy.mailbrief"
-                    android:path="/SIGNATURE_HASH"
                     android:scheme="msauth" />
             </intent-filter>
         </activity>

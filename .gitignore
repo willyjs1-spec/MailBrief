@@ -6,3 +6,4 @@ local.properties
 *.iml
 *.jks
 *.keystore
+!keystore/mailbrief-dev.jks
