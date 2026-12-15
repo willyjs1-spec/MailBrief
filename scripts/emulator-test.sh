@@ -5,6 +5,11 @@ PKG=com.willy.mailbrief
 OUT=ci-results
 mkdir -p "$OUT/shots"
 
+# Let the freshly booted emulator settle (launcher, Play services) before testing.
+adb wait-for-device
+until [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = "1" ]; do sleep 2; done
+sleep 60
+adb shell input keyevent 82
 adb logcat -c
 
 # 1) Instrumented tests (keep the app installed so the smoke test can reuse it)

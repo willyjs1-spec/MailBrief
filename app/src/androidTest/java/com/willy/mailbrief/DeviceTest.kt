@@ -73,6 +73,14 @@ class DeviceTest {
     val notifications: GrantPermissionRule =
         if (Build.VERSION.SDK_INT >= 33) GrantPermissionRule.grant(Manifest.permission.POST_NOTIFICATIONS) else GrantPermissionRule.grant()
 
+    /** CI emulators are CPU-starved: close "X isn't responding" dialogs from the system launcher by choosing Wait. */
+    private fun dismissSystemAnr(device: UiDevice) {
+        repeat(3) {
+            val wait = device.findObject(By.text("Wait")) ?: return
+            wait.click(); device.waitForIdle(); Thread.sleep(800)
+        }
+    }
+
     /** MSAL must accept the config the app generates (redirect URI + manifest intent filter + signature). */
     @Test
     fun msalAcceptsGeneratedConfig() {
@@ -150,6 +158,7 @@ class DeviceTest {
         org.junit.Assume.assumeTrue("launcher cannot pin widgets", awm.isRequestPinAppWidgetSupported)
         val device = UiDevice.getInstance(instr)
         ActivityScenario.launch(MainActivity::class.java).use { sc ->
+            dismissSystemAnr(device)
             device.wait(Until.hasObject(By.textContains("Akun Outlook")), 15_000)
             // Stop scheduled syncs (no Outlook account on the emulator) so they cannot overwrite the sample data.
             androidx.work.WorkManager.getInstance(ctx).cancelAllWork().result.get()
@@ -165,7 +174,8 @@ class DeviceTest {
                 android.appwidget.AppWidgetManager.getInstance(act).requestPinAppWidget(
                     android.content.ComponentName(act, com.willy.mailbrief.widget.MailBriefWidgetReceiver::class.java), null, null)
             }
-            val add = device.wait(Until.findObject(By.text(java.util.regex.Pattern.compile("(?i)(add( to home screen)?|tambahkan.*)"))), 10_000)
+            var add = device.wait(Until.findObject(By.text(java.util.regex.Pattern.compile("(?i)(add( to home screen)?|tambahkan.*)"))), 10_000)
+            if (add == null) { dismissSystemAnr(device); add = device.wait(Until.findObject(By.text(java.util.regex.Pattern.compile("(?i)(add( to home screen)?|tambahkan.*)"))), 15_000) }
             Shots.save(ctx, "home-0-pin-dialog", instr.uiAutomation.takeScreenshot())
             assertNotNull("pin dialog did not appear", add)
             add!!.click()
@@ -175,6 +185,7 @@ class DeviceTest {
         // Find the widget on the Home screen (it may land on another page); its list must show email rows.
         var found = false
         for (page in 0 until 4) {
+            dismissSystemAnr(device)
             if (device.wait(Until.hasObject(By.textContains("Belum dibaca")), 8_000)) { found = true; break }
             device.swipe((device.displayWidth * 0.85).toInt(), device.displayHeight / 2, (device.displayWidth * 0.15).toInt(), device.displayHeight / 2, 20)
         }
@@ -193,6 +204,7 @@ class DeviceTest {
         runBlocking { ServiceLocator.get(ctx).snapshots.saveDigest(FakeData.digest().copy(signedIn = false)) }
         val device = UiDevice.getInstance(instr)
         ActivityScenario.launch(MainActivity::class.java).use {
+            dismissSystemAnr(device)
             assertTrue("Akun Outlook menu not shown", device.wait(Until.hasObject(By.textContains("Akun Outlook")), 15_000))
             device.waitForIdle()
             Shots.save(ctx, "app-1-top", instr.uiAutomation.takeScreenshot())
