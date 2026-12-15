@@ -146,7 +146,13 @@ class DeviceTest {
     /** Places the real widget on the launcher's Home screen (pin request + "Add") and takes a screenshot. */
     @Test
     fun widgetOnRealHomeScreen() {
-        runBlocking { ServiceLocator.get(ctx).snapshots.saveDigest(FakeData.digest()) }
+        runBlocking {
+            val store = ServiceLocator.get(ctx).snapshots
+            store.saveDigest(FakeData.digest())
+            store.saveApprovals(FakeData.digest().items.filter { it.isApproval }.map {
+                PendingApproval(it.id, it.conversationId, it.subject, it.fromName, it.webLink, it.receivedAt)
+            })
+        }
         val awm = android.appwidget.AppWidgetManager.getInstance(ctx)
         org.junit.Assume.assumeTrue("launcher cannot pin widgets", awm.isRequestPinAppWidgetSupported)
         val device = UiDevice.getInstance(instr)
