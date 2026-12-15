@@ -11,7 +11,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
 
@@ -59,8 +59,38 @@ jobs:
           sed -i "s#YOUR_AZURE_APP_CLIENT_ID#${AZURE_CLIENT_ID:-YOUR_AZURE_APP_CLIENT_ID}#; s#YOUR_TENANT_ID#${AZURE_TENANT_ID:-YOUR_TENANT_ID}#; s#SIGNATURE_HASH_URL_ENCODED#$ENC#" app/src/main/res/raw/auth_config.json
           if [ -z "$AZURE_CLIENT_ID" ]; then echo "AZURE_CLIENT_ID not set: Client ID and Tenant are entered in the app (Akun Outlook menu)."; fi
 
+      - name: Unit tests (priority, approval, summary logic)
+        run: gradle :app:testDebugUnitTest --stacktrace
+
       - name: Build APK
         run: gradle :app:assembleDebug --stacktrace
+
+      - name: Enable KVM for the emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Test on Android 14 emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: bash scripts/emulator-test.sh
+
+      - name: Publish screenshots and logs to the ci-results branch
+        if: always()
+        run: |
+          mkdir -p ci-results
+          cp -r app/build/reports/tests ci-results/unit-test-report 2>/dev/null || true
+          cd ci-results
+          git init -q && git checkout -q -b ci-results
+          git add -A
+          git -c user.name="ci" -c user.email="ci@users.noreply.github.com" commit -qm "CI results for run ${{ github.run_number }}" || exit 0
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" ci-results
 
       - uses: actions/upload-artifact@v4
         with:

@@ -2,6 +2,7 @@ package com.willy.mailbrief.sync
 
 import com.willy.mailbrief.approval.ApprovalDetector
 import com.willy.mailbrief.approval.ApprovalTracker
+import com.willy.mailbrief.auth.NotConfiguredException
 import com.willy.mailbrief.auth.NotSignedInException
 import com.willy.mailbrief.data.*
 import com.willy.mailbrief.graph.GraphClient
@@ -64,6 +65,8 @@ class MailSyncEngine(
 
             Digest(now, settings.digestWindowHours, summary.headline, summary.bullets, items.take(60), signedIn = true)
         } catch (e: NotSignedInException) {
+            previous.copy(signedIn = false, error = e.message)
+        } catch (e: NotConfiguredException) {
             previous.copy(signedIn = false, error = e.message)
         } catch (e: Exception) {
             // Keep the last good digest on the widget; show a short error line.
