@@ -1,0 +1,4 @@
+instrumented_tests_exit=0
+cold_start_pid=6578
+crash_lines=0
+android=14 sdk=34
