@@ -162,11 +162,20 @@ class DeviceTest {
             add!!.click()
         }
         device.pressHome()
-        Thread.sleep(6_000) // let the widget session render
         device.waitForIdle()
+        // Find the widget on the Home screen (it may land on another page); its list must show email rows.
+        var found = false
+        for (page in 0 until 4) {
+            if (device.wait(Until.hasObject(By.textContains("Belum dibaca")), 8_000)) { found = true; break }
+            device.swipe((device.displayWidth * 0.85).toInt(), device.displayHeight / 2, (device.displayWidth * 0.15).toInt(), device.displayHeight / 2, 20)
+        }
+        Thread.sleep(3_000); device.waitForIdle()
         Shots.save(ctx, "home-1-widget", instr.uiAutomation.takeScreenshot())
         val ids = awm.getAppWidgetIds(android.content.ComponentName(ctx, com.willy.mailbrief.widget.MailBriefWidgetReceiver::class.java))
         assertTrue("widget not placed on the Home screen", ids.isNotEmpty())
+        assertTrue("widget not visible on any Home page", found)
+        assertTrue("widget list shows no email rows", device.wait(Until.hasObject(By.textContains("Mohon persetujuan PO")), 10_000))
+        Shots.save(ctx, "home-2-widget-list", instr.uiAutomation.takeScreenshot())
     }
 
     /** Opens the app, checks the Outlook account menu, and takes screenshots while scrolling. */
