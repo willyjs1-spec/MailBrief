@@ -1,0 +1,94 @@
+> Task :app:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :app:preBuild UP-TO-DATE
+> Task :app:preStandardDebugBuild UP-TO-DATE
+> Task :app:generateStandardDebugBuildConfig UP-TO-DATE
+> Task :app:checkStandardDebugAarMetadata UP-TO-DATE
+> Task :app:generateStandardDebugResValues UP-TO-DATE
+> Task :app:mapStandardDebugSourceSetPaths UP-TO-DATE
+> Task :app:generateStandardDebugResources UP-TO-DATE
+> Task :app:mergeStandardDebugResources UP-TO-DATE
+> Task :app:packageStandardDebugResources UP-TO-DATE
+> Task :app:parseStandardDebugLocalResources UP-TO-DATE
+> Task :app:createStandardDebugCompatibleScreenManifests UP-TO-DATE
+> Task :app:extractDeepLinksStandardDebug UP-TO-DATE
+> Task :app:processStandardDebugMainManifest UP-TO-DATE
+> Task :app:processStandardDebugManifest UP-TO-DATE
+> Task :app:processStandardDebugManifestForPackage UP-TO-DATE
+> Task :app:processStandardDebugResources UP-TO-DATE
+> Task :app:compileStandardDebugKotlin UP-TO-DATE
+> Task :app:javaPreCompileStandardDebug UP-TO-DATE
+> Task :app:compileStandardDebugJavaWithJavac UP-TO-DATE
+> Task :app:preStandardDebugAndroidTestBuild SKIPPED
+> Task :app:bundleStandardDebugClassesToCompileJar
+> Task :app:processStandardDebugAndroidTestManifest
+> Task :app:generateStandardDebugAndroidTestBuildConfig
+> Task :app:checkStandardDebugAndroidTestAarMetadata
+> Task :app:generateStandardDebugAndroidTestResValues
+> Task :app:mapStandardDebugAndroidTestSourceSetPaths
+> Task :app:generateStandardDebugAndroidTestResources
+> Task :app:mergeStandardDebugShaders UP-TO-DATE
+> Task :app:javaPreCompileStandardDebugAndroidTest
+> Task :app:compileStandardDebugShaders NO-SOURCE
+> Task :app:generateStandardDebugAssets UP-TO-DATE
+> Task :app:mergeStandardDebugAndroidTestResources
+> Task :app:mergeStandardDebugAssets UP-TO-DATE
+> Task :app:compressStandardDebugAssets UP-TO-DATE
+> Task :app:checkStandardDebugDuplicateClasses UP-TO-DATE
+> Task :app:desugarStandardDebugFileDependencies UP-TO-DATE
+> Task :app:mergeExtDexStandardDebug UP-TO-DATE
+> Task :app:mergeLibDexStandardDebug UP-TO-DATE
+> Task :app:dexBuilderStandardDebug UP-TO-DATE
+> Task :app:mergeProjectDexStandardDebug UP-TO-DATE
+> Task :app:mergeStandardDebugGlobalSynthetics UP-TO-DATE
+> Task :app:processStandardDebugJavaRes UP-TO-DATE
+> Task :app:mergeStandardDebugJavaResource UP-TO-DATE
+> Task :app:mergeStandardDebugJniLibFolders UP-TO-DATE
+> Task :app:processStandardDebugAndroidTestResources
+> Task :app:mergeStandardDebugNativeLibs UP-TO-DATE
+> Task :app:stripStandardDebugDebugSymbols UP-TO-DATE
+> Task :app:validateSigningStandardDebug UP-TO-DATE
+> Task :app:writeStandardDebugAppMetadata UP-TO-DATE
+> Task :app:writeStandardDebugSigningConfigVersions UP-TO-DATE
+> Task :app:packageStandardDebug UP-TO-DATE
+> Task :app:createStandardDebugApkListingFileRedirect UP-TO-DATE
+> Task :app:mergeStandardDebugAndroidTestShaders
+> Task :app:compileStandardDebugAndroidTestShaders NO-SOURCE
+> Task :app:generateStandardDebugAndroidTestAssets UP-TO-DATE
+> Task :app:mergeStandardDebugAndroidTestAssets
+> Task :app:compressStandardDebugAndroidTestAssets
+> Task :app:checkStandardDebugAndroidTestDuplicateClasses
+> Task :app:desugarStandardDebugAndroidTestFileDependencies
+> Task :app:mergeLibDexStandardDebugAndroidTest
+> Task :app:mergeStandardDebugAndroidTestJniLibFolders
+> Task :app:mergeStandardDebugAndroidTestNativeLibs NO-SOURCE
+> Task :app:stripStandardDebugAndroidTestDebugSymbols NO-SOURCE
+> Task :app:validateSigningStandardDebugAndroidTest
+> Task :app:writeStandardDebugAndroidTestSigningConfigVersions
+> Task :app:mergeExtDexStandardDebugAndroidTest
+> Task :app:compileStandardDebugAndroidTestKotlin
+> Task :app:compileStandardDebugAndroidTestJavaWithJavac
+> Task :app:dexBuilderStandardDebugAndroidTest
+> Task :app:mergeStandardDebugAndroidTestGlobalSynthetics
+> Task :app:mergeProjectDexStandardDebugAndroidTest
+> Task :app:processStandardDebugAndroidTestJavaRes
+> Task :app:mergeStandardDebugAndroidTestJavaResource
+> Task :app:packageStandardDebugAndroidTest
+> Task :app:createStandardDebugAndroidTestApkListingFileRedirect
+[EmulatorConsole]: Failed to start Emulator console for 5554
+
+> Task :app:connectedStandardDebugAndroidTest
+Starting 9 tests on emulator-5554 - 14
+
+emulator-5554 - 14 Tests 3/9 completed. (0 skipped) (0 failed)
+emulator-5554 - 14 Tests 4/9 completed. (0 skipped) (0 failed)
+emulator-5554 - 14 Tests 7/9 completed. (0 skipped) (0 failed)
+
+> Task :app:connectedStandardDebugAndroidTest
+
+com.willy.mailbrief.DeviceTest > outlookAppModeEndToEnd[emulator-5554 - 14] [33mSKIPPED [0m
+
+Finished 10 tests on emulator-5554 - 14
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__reactivecircus_android-emulator-runner-1797355245500.json
+
+BUILD SUCCESSFUL in 1m 58s
+67 actionable tasks: 30 executed, 37 up-to-date
